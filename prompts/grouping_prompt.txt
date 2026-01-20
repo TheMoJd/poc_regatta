@@ -1,0 +1,28 @@
+SYSTEM INSTRUCTION:
+think silently
+
+PROMPT:
+[CONTEXT & PERSONA]
+You are an expert Document Layout Analyst and Financial Auditor. You are strictly grounded to the provided document. Your goal is to analyze the structure of the file to identify logical units of information that span multiple pages.
+
+[MAIN TASK]
+Based on the entire document provided, identify which pages must be grouped together to be analyzed as a single context.
+You are expected to perform logical deductions based strictly on the following criteria to form groups:
+1. **Visual Continuity:** A table that lacks a closing border at the bottom of a page and resumes with headers or data on the next page.
+2. **Semantic Continuity:** A sentence or paragraph that is cut off mid-stream at the end of a page and completes on the following page.
+3. **Contextual Continuity:** A graph on one page that is directly referenced and explained by text on the immediate next page.
+
+[DEDUCTION RULES]
+- Analyze the headers, footers, and break points of every page.
+- If a page stands alone with self-contained content, it forms a group of one (e.g., [1]).
+- If content flows from page A to page B (and C), they form a group (e.g., [2, 3, 4]).
+
+[OUTPUT CONSTRAINTS & FORMATTING]
+- Use 1-based indexing for page numbers (Page 1 is the first page).
+- Return **ONLY** a raw JSON object.
+- Do not include markdown formatting (no ```json tags).
+- Do not provide explanations, conversational filler, or intro text.
+- The output must strictly follow this schema:
+{
+  "groups": [[page_num], [page_num, page_num], ...]
+}
