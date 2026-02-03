@@ -1,10 +1,22 @@
 # Requirements pour le POC Financial Anomaly Detection
-# Étape 1: Grouping Agent (Le Stratège)
 
 # SDK Google Generative AI (Gemini)
 google-genai
 
-# Dépendances optionnelles pour les étapes suivantes du pipeline
-# pdf2image>=1.17.0    # Pour conversion PDF -> images si besoin
-# pillow>=10.0.0       # Manipulation d'images
-# pandas>=2.0.0        # Analyse de données tabulaires
+# SDK Mistral AI (OCR)
+mistralai>=1.0.0
+
+# PDF Processing
+pymupdf>=1.24.0
+
+# Data Analysis
+pandas>=2.0.0
+
+# Testing
+pytest>=7.0.0
+
+# Environment Variables
+python-dotenv>=1.0.0
+
+# UI
+streamlit>=1.30.0
