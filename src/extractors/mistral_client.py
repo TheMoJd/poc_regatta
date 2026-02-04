@@ -83,6 +83,38 @@ class MistralOCRClient:
             include_images=include_images
         )
 
+    def extract_from_bytes(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        table_format: str = "markdown",
+        extract_header: bool = False,
+        extract_footer: bool = False,
+        include_images: bool = True
+    ) -> Dict[str, Any]:
+        """
+        Extract content from PDF bytes (for uploaded files).
+
+        Args:
+            file_bytes: Raw PDF file bytes
+            filename: Original filename (for display)
+            table_format: Format for tables ("markdown", "html", or None)
+            extract_header: Whether to extract headers separately
+            extract_footer: Whether to extract footers separately
+            include_images: Whether to include image base64 data
+
+        Returns:
+            Dictionary containing extraction results (same format as extract_from_file)
+        """
+        return self._process_ocr_bytes(
+            file_bytes=file_bytes,
+            filename=filename,
+            table_format=table_format,
+            extract_header=extract_header,
+            extract_footer=extract_footer,
+            include_images=include_images
+        )
+
     def extract_from_url(
         self,
         pdf_url: str,
@@ -144,6 +176,64 @@ class MistralOCRClient:
                     },
                     purpose="ocr"
                 )
+
+            # Step 2: Process OCR with the file_id
+            ocr_response = self.client.ocr.process(
+                model=self.model,
+                document={
+                    "type": "file",
+                    "file_id": uploaded_file.id
+                },
+                table_format=table_format,
+                extract_header=extract_header,
+                extract_footer=extract_footer,
+                include_image_base64=include_images
+            )
+
+            # Parse and structure the response
+            return self._parse_response(ocr_response)
+
+        except Exception as e:
+            return {
+                "status": "error",
+                "error": str(e),
+                "pages": [],
+                "tables": [],
+                "metadata": {}
+            }
+
+    def _process_ocr_bytes(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        table_format: Optional[str],
+        extract_header: bool,
+        extract_footer: bool,
+        include_images: bool
+    ) -> Dict[str, Any]:
+        """
+        Internal method to process OCR request from bytes (uploaded file).
+
+        Args:
+            file_bytes: Raw PDF bytes
+            filename: Original filename
+            table_format: Format for tables
+            extract_header: Whether to extract headers
+            extract_footer: Whether to extract footers
+            include_images: Whether to include images
+
+        Returns:
+            Structured extraction results
+        """
+        try:
+            # Step 1: Upload the bytes to Mistral with purpose='ocr'
+            uploaded_file = self.client.files.upload(
+                file={
+                    "file_name": filename,
+                    "content": file_bytes
+                },
+                purpose="ocr"
+            )
 
             # Step 2: Process OCR with the file_id
             ocr_response = self.client.ocr.process(
@@ -348,3 +438,42 @@ class MistralOCRClient:
                             f.write(f"{table['content']}\n\n")
 
                     f.write("---\n\n")
+
+    def to_markdown(self, extraction_result: Dict[str, Any]) -> str:
+        """
+        Convert extraction results to markdown string.
+
+        Args:
+            extraction_result: Result from extract_from_file, extract_from_url, or extract_from_bytes
+
+        Returns:
+            Markdown formatted string
+        """
+        lines = []
+        lines.append("# OCR Extraction Results\n")
+        lines.append(f"**Status:** {extraction_result['status']}\n")
+        lines.append(f"**Total Pages:** {extraction_result['metadata'].get('total_pages', 0)}\n\n")
+
+        if extraction_result["status"] == "error":
+            lines.append(f"**Error:** {extraction_result.get('error', 'Unknown error')}\n")
+            return "\n".join(lines)
+
+        for page in extraction_result["pages"]:
+            lines.append(f"## Page {page['page_number']}\n")
+
+            if page.get("header"):
+                lines.append(f"**Header:**\n{page['header']}\n")
+
+            lines.append(f"{page['content']}\n")
+
+            if page.get("footer"):
+                lines.append(f"**Footer:**\n{page['footer']}\n")
+
+            if page.get("tables"):
+                lines.append(f"### Tables on Page {page['page_number']}\n")
+                for table in page["tables"]:
+                    lines.append(f"{table['content']}\n")
+
+            lines.append("---\n")
+
+        return "\n".join(lines)

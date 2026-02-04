@@ -4,3 +4,5 @@ gemini 3 guide
 workspace
 .vscode
 .venv
+src/__pycache__
+extractors/__pycache__
