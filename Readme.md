@@ -49,3 +49,74 @@ financial-audit-poc/
 ├── CLAUDE.md               # Instructions de coding pour Claude Code
 ├── requirements.txt
 └── README.md
+
+---
+
+## Installation
+
+### Prérequis
+- Python 3.10+
+- Clés API : Gemini et Mistral
+
+### 1. Cloner le projet
+
+```bash
+git clone <url-du-repo>
+cd poc_regatta
+```
+
+### 2. Créer et activer l'environnement virtuel
+
+**Windows :**
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+**Linux/Mac :**
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
+
+### 3. Installer les dépendances
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Configurer les variables d'environnement
+
+Créer un fichier `.env` à la racine du projet :
+
+```env
+GEMINI_API_KEY=votre_cle_gemini
+MISTRAL_API_KEY=votre_cle_mistral
+```
+
+---
+
+## Utilisation
+
+### Lancer l'application Streamlit (Interface Web)
+
+```bash
+streamlit run src/app.py
+```
+
+L'application sera accessible sur `http://localhost:8501`
+
+### Tester l'agent Maths Auditor manuellement
+
+```bash
+python -m tests.test_maths_auditor_manual
+```
+
+Les résultats seront sauvegardés dans `output/audit_results_[timestamp].md`
+
+---
+
+## Structure des fichiers générés
+
+- `input/` : Déposez vos fichiers PDF ou Markdown extraits ici
+- `output/` : Contient les rapports d'audit générés automatiquement
