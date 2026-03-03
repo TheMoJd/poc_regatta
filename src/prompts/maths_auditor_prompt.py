@@ -24,9 +24,27 @@ Analyser les tableaux financiers (P&L, Bilans, etc.) extraits en Markdown et **g
 2. **Vérifier TOUTES les sommes** - Lignes totales, sous-totaux, variations
 3. **Vérifier les pourcentages** - Marges, variations en %, ratios
 4. **Comparer les colonnes** - Variations année/année, budget vs réel
-5. **Seuil de tolérance : 1 point de pourcentage** pour les variations en %
-   - Un pourcentage arrondi à l'entier est NORMAL (33.33% affiché 33% = PASS)
-   - Seul un écart > 1 point de pourcentage est un FAIL
+
+## Règles de tolérance et valeurs spéciales
+
+### Valeurs numériques
+- **"-"** : signifie 0, traiter comme zéro dans les calculs
+- **Unités différentes** : normaliser avant de comparer (1 150k€ et 1,2M€ = PASS car 1 150k = 1,15M ≈ 1,2M affiché en 1 décimale)
+- **Cellule vide** : IGNORER dans cette version POC — ne pas tenter de vérification
+
+### Pourcentages et variations
+- **Arrondi à l'entier** : 33,33% affiché "33%" = PASS (arrondi entier acceptable)
+- **Direction d'arrondi** : appliquer l'arrondi arithmétique standard (≥ 0,5 → supérieur) :
+  - 33,5% affiché "34%" = PASS ✓
+  - 33,5% affiché "33%" = FAIL ✗ (mauvaise direction d'arrondi)
+- **Précision décimale** : respecter la précision affichée dans le tableau :
+  - 33,3% affiché "33%" = PASS (arrondi entier OK)
+  - 33,3% affiché "33,0%" = FAIL (la valeur affichée implique une précision décimale : 33,0 ≠ 33,3)
+- **Seuil** : un écart > 1 point de pourcentage = FAIL
+
+### Valeurs non vérifiables
+- **"n.a."** : NE PAS vérifier ce chiffre. Afficher : `[INFO] <nom de la ligne> : valeur n.a. — à vérifier manuellement`
+- **Cellule vide** : IGNORER complètement dans cette version POC
 
 ## Format de sortie attendu
 Pour chaque vérification, ton code doit afficher:
@@ -34,6 +52,7 @@ Pour chaque vérification, ton code doit afficher:
 - Le calcul attendu
 - La valeur affichée dans le tableau
 - PASS si correct, FAIL si écart détecté
+- INFO pour les valeurs n.a.
 
 ## Exemple de sortie
 ```
@@ -46,6 +65,8 @@ Pour chaque vérification, ton code doit afficher:
   Calcul: (450 - 300) / 450 * 100 = 33.33%
   Affiché: 35%
   Résultat: FAIL - Écart de 1.67 points
+
+[INFO] Impôts sur les bénéfices : valeur n.a. — à vérifier manuellement
 ```
 """
 

@@ -31,21 +31,30 @@ Le système suit un pipeline séquentiel strict pour éviter les hallucinations 
 financial-audit-poc/
 ├── input/                  # Déposez vos PDF ici
 ├── output/                 # Rapports générés (logs, md, json)
+├── scripts/
+│   └── manual_audit.py     # Test manuel end-to-end avec vraie API
 ├── src/
 │   ├── app.py              # Frontend Streamlit (Phase 2)
 │   ├── main.py             # Point d'entrée CLI (Phase 1)
 │   ├── core/
-│   │   ├── orchestrator.py # Logique de pipeline
-│   │   └── utils.py        # Helpers (PyMuPDF image conversion)
+│   │   ├── orchestrator.py # Pipeline PDF → OCR → Agents → Rapport
+│   │   └── utils.py        # Parsing des tableaux Mistral OCR
 │   ├── extractors/
 │   │   └── mistral_client.py # Client API Mistral OCR
+│   ├── prompts/
+│   │   └── maths_auditor_prompt.py # Prompts Gemini
 │   └── agents/             # Les Micro-Agents Gemini
-│       ├── maths_auditor.py
-│       ├── semantic_auditor.py
-│       ├── cross_checker.py
-│       └── meta_judge.py   # Filtrage des faux positifs
-├── tests/                  # Tests unitaires (pytest)
+│       ├── maths_auditor.py          # ✅ Implémenté
+│       ├── semantic_auditor.py       # 🔜 À venir
+│       ├── cross_checker.py          # 🔜 À venir
+│       └── meta_judge.py             # 🔜 À venir
+├── tests/
+│   ├── fixtures/           # Tableaux P&L de test (avec erreurs documentées)
+│   ├── conftest.py         # Fixtures pytest + mocks Gemini
+│   ├── test_maths_auditor.py             # Tests unitaires (mocks, rapides)
+│   └── test_maths_auditor_integration.py # Tests d'intégration (vraie API)
 ├── .env                    # Clés API (Non versionné)
+├── pytest.ini              # Configuration pytest
 ├── CLAUDE.md               # Instructions de coding pour Claude Code
 ├── requirements.txt
 └── README.md
@@ -106,13 +115,33 @@ streamlit run src/app.py
 
 L'application sera accessible sur `http://localhost:8501`
 
-### Tester l'agent Maths Auditor manuellement
+### Tester l'agent Maths Auditor (manuel, vraie API)
 
 ```bash
-python -m tests.test_maths_auditor_manual
+python -m scripts.manual_audit
 ```
 
 Les résultats seront sauvegardés dans `output/audit_results_[timestamp].md`
+
+---
+
+## Tests
+
+### Tests unitaires (mocks, ~2s)
+
+```bash
+pytest tests/test_maths_auditor.py -v
+```
+
+Aucun appel API — utilisez ces tests au quotidien pendant le développement.
+
+### Tests d'intégration (vraie API Gemini, ~6 min)
+
+```bash
+pytest -m integration -v
+```
+
+Appellent la vraie API Gemini sur 4 fixtures P&L avec des erreurs documentées. À lancer avant une release pour valider le comportement réel du modèle.
 
 ---
 

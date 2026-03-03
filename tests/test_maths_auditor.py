@@ -84,6 +84,31 @@ class TestParseErrors:
         errors = auditor_instance._parse_errors(output)
         assert len(errors) == 1
 
+    def test_traceback_detected_as_error(self, auditor_instance):
+        """Un Traceback dans la sortie doit etre detecte comme erreur."""
+        output = "Traceback (most recent call last):\n  TypeError: unsupported operand"
+        errors = auditor_instance._parse_errors(output)
+        assert len(errors) == 1
+        assert errors[0]["type"] == "code_execution_error"
+        assert errors[0]["severity"] == "high"
+
+    def test_info_line_detected_as_manual_review(self, auditor_instance):
+        """Une ligne [INFO] doit etre detectee comme manual_review_required."""
+        output = "[INFO] Ligne Impots n.a. — a verifier manuellement"
+        errors = auditor_instance._parse_errors(output)
+        assert len(errors) == 1
+        assert errors[0]["type"] == "manual_review_required"
+        assert errors[0]["severity"] == "info"
+
+    def test_info_not_counted_as_fail(self, auditor_instance):
+        """Une ligne [INFO] ne doit pas etre comptee comme erreur de calcul."""
+        output = "[INFO] Impots : valeur n.a.\n[VERIFICATION] Revenue: PASS\n"
+        errors = auditor_instance._parse_errors(output)
+        hard_errors = [e for e in errors if e["severity"] == "high"]
+        assert len(hard_errors) == 0
+        assert len(errors) == 1
+        assert errors[0]["type"] == "manual_review_required"
+
     @pytest.mark.parametrize("fail_line,expected_description", [
         (
             "[VERIFICATION] Revenue FY23: FAIL - Ecart de 100",
@@ -139,6 +164,13 @@ class TestGenerateSummary:
         ]
         summary = auditor_instance._generate_summary("text", errors)
         assert f"{error_count} erreur(s)" in summary
+
+    def test_manual_review_only_in_summary(self, auditor_instance):
+        """Avec seulement des revues manuelles, le summary doit le signaler sans 'Aucune erreur'."""
+        errors = [{"type": "manual_review_required", "description": "[INFO] n.a.", "severity": "info"}]
+        summary = auditor_instance._generate_summary("some text", errors)
+        assert "vérifier manuellement" in summary
+        assert "Aucune erreur" not in summary
 
 
 # ══════════════════════════════════════════════

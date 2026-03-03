@@ -16,4 +16,4 @@
 | D&A | (90) | (100) | 11% |
 | EBITDA | 200 | 300 | 50% |
 | Indicateurs cl\u00e9s de performance |   |   |   |
-| Marge brute (en % de CA) | 91% | 85% | (6.0) pp |
+| Marge brute (en % de CA) | 91% | 95% | 4.0 pp |

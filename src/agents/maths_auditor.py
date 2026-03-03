@@ -131,13 +131,20 @@ class MathsAuditor:
                 "severity": "high"
             })
 
-        # Détecter les FAIL dans la sortie
+        # Détecter les [INFO] (n.a.) et les FAIL dans la sortie
         lines = execution_result.split('\n')
         for line in lines:
-            if 'FAIL' in line.upper():
+            stripped = line.strip()
+            if stripped.upper().startswith('[INFO]'):
+                errors.append({
+                    "type": "manual_review_required",
+                    "description": stripped,
+                    "severity": "info"
+                })
+            elif 'FAIL' in line.upper():
                 errors.append({
                     "type": "calculation_error",
-                    "description": line.strip(),
+                    "description": stripped,
                     "severity": "high"
                 })
 
@@ -154,10 +161,19 @@ class MathsAuditor:
         Returns:
             Résumé formaté
         """
-        if not errors:
+        hard_errors = [e for e in errors if e["severity"] == "high"]
+        manual_reviews = [e for e in errors if e["severity"] == "info"]
+
+        if not hard_errors and not manual_reviews:
             return "✅ Audit terminé - Aucune erreur de calcul détectée"
 
-        return f"⚠️ Audit terminé - {len(errors)} erreur(s) de calcul détectée(s)"
+        parts = []
+        if hard_errors:
+            parts.append(f"{len(hard_errors)} erreur(s) de calcul détectée(s)")
+        if manual_reviews:
+            parts.append(f"{len(manual_reviews)} donnée(s) à vérifier manuellement")
+
+        return "⚠️ Audit terminé - " + ", ".join(parts)
 
 
 def audit_financial_table(table_markdown: str, table_id: str = "table_1") -> MathsAuditResult:
