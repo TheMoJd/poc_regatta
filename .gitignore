@@ -81,3 +81,5 @@ workspace
 
 # mypy
 .mypy_cache/
+
+.claude/

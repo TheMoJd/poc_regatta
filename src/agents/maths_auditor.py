@@ -65,16 +65,17 @@ class MathsAuditor:
         Returns:
             MathsAuditResult avec le code généré, résultats et erreurs trouvées
         """
-        # Construire le prompt complet avec system prompt inclus
-        full_prompt = f"""{MATHS_AUDITOR_SYSTEM_PROMPT}
+        # Construire le prompt utilisateur (données uniquement)
+        user_prompt = MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
+            table_markdown=table_markdown
+        )
 
-{MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(table_markdown=table_markdown)}"""
-
-        # Appel API avec Code Execution (format simplifié)
+        # Appel API avec system_instruction séparé du contenu utilisateur
         response = self.client.models.generate_content(
             model=self.model_id,
-            contents=full_prompt,
+            contents=user_prompt,
             config=GenerateContentConfig(
+                system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
                 tools=[self.code_execution_tool],
                 temperature=0,  # Déterministe pour les calculs
             ),
@@ -84,23 +85,14 @@ class MathsAuditor:
         executable_code = None
         execution_result = None
 
-        # Parcourir les parts de la réponse pour trouver le code et le résultat
         if hasattr(response, 'candidates') and response.candidates:
             for candidate in response.candidates:
                 if hasattr(candidate, 'content') and candidate.content:
                     for part in candidate.content.parts:
-                        # Chercher le code exécutable
                         if hasattr(part, 'executable_code') and part.executable_code:
                             executable_code = part.executable_code.code
-                        # Chercher le résultat d'exécution
                         if hasattr(part, 'code_execution_result') and part.code_execution_result:
                             execution_result = part.code_execution_result.output
-
-        # Si pas trouvé via les parts, essayer les attributs directs
-        if not executable_code:
-            executable_code = getattr(response, 'executable_code', None)
-        if not execution_result:
-            execution_result = getattr(response, 'code_execution_result', None)
 
         # Parser les erreurs depuis le résultat OU depuis raw_response
         errors_found = self._parse_errors(execution_result or response.text)
@@ -131,6 +123,15 @@ class MathsAuditor:
         if not execution_result:
             return errors
 
+        # Détecter les crashs du code généré par Gemini
+        if 'Traceback' in execution_result:
+            errors.append({
+                "type": "code_execution_error",
+                "description": "Le code de vérification a crashé pendant l'exécution",
+                "severity": "high"
+            })
+
+        # Détecter les FAIL dans la sortie
         lines = execution_result.split('\n')
         for line in lines:
             if 'FAIL' in line.upper():

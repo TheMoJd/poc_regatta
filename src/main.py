@@ -98,7 +98,7 @@ def main():
         # Save as Markdown only
         md_output_path = output_dir / f"{output_basename}_extraction_{timestamp}.md"
         print(f"💾 Saving Markdown output to: {md_output_path}")
-        ocr_client.save_to_file(extraction_result, str(md_output_path), format="markdown")
+        ocr_client.save_to_file(extraction_result, str(md_output_path), output_format="markdown")
         print("   ✅ Markdown saved")
 
         print()

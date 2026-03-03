@@ -74,14 +74,16 @@ class MistralOCRClient:
         if not pdf_path_obj.exists():
             raise FileNotFoundError(f"PDF file not found: {pdf_path}")
 
-        # Pass the file path directly - the SDK will handle the upload
-        return self._process_ocr_file(
-            pdf_path=pdf_path_obj,
-            table_format=table_format,
-            extract_header=extract_header,
-            extract_footer=extract_footer,
-            include_images=include_images
-        )
+        # Open the file and delegate to the shared upload+process method
+        with open(pdf_path_obj, "rb") as pdf_file:
+            return self._upload_and_process(
+                file_name=pdf_path_obj.name,
+                content=pdf_file,
+                table_format=table_format,
+                extract_header=extract_header,
+                extract_footer=extract_footer,
+                include_images=include_images
+            )
 
     def extract_from_bytes(
         self,
@@ -106,9 +108,9 @@ class MistralOCRClient:
         Returns:
             Dictionary containing extraction results (same format as extract_from_file)
         """
-        return self._process_ocr_bytes(
-            file_bytes=file_bytes,
-            filename=filename,
+        return self._upload_and_process(
+            file_name=filename,
+            content=file_bytes,
             table_format=table_format,
             extract_header=extract_header,
             extract_footer=extract_footer,
@@ -136,28 +138,29 @@ class MistralOCRClient:
         Returns:
             Dictionary containing extraction results (same format as extract_from_file)
         """
-        return self._process_ocr(
-            document_data=pdf_url,
-            document_type="document_url",
+        return self._run_ocr(
+            document={"type": "document_url", "document_url": pdf_url},
             table_format=table_format,
             extract_header=extract_header,
             extract_footer=extract_footer,
             include_images=include_images
         )
 
-    def _process_ocr_file(
+    def _upload_and_process(
         self,
-        pdf_path: Path,
+        file_name: str,
+        content: Any,
         table_format: Optional[str],
         extract_header: bool,
         extract_footer: bool,
         include_images: bool
     ) -> Dict[str, Any]:
         """
-        Internal method to process OCR request from a file.
+        Upload a file (path or bytes) to Mistral then run OCR.
 
         Args:
-            pdf_path: Path to the PDF file
+            file_name: Name of the file for the upload
+            content: File-like object (open file handle) or raw bytes
             table_format: Format for tables
             extract_header: Whether to extract headers
             extract_footer: Whether to extract footers
@@ -167,114 +170,33 @@ class MistralOCRClient:
             Structured extraction results
         """
         try:
-            # Step 1: Upload the file to Mistral with purpose='ocr'
-            with open(pdf_path, "rb") as pdf_file:
-                uploaded_file = self.client.files.upload(
-                    file={
-                        "file_name": pdf_path.name,
-                        "content": pdf_file
-                    },
-                    purpose="ocr"
-                )
-
-            # Step 2: Process OCR with the file_id
-            ocr_response = self.client.ocr.process(
-                model=self.model,
-                document={
-                    "type": "file",
-                    "file_id": uploaded_file.id
-                },
-                table_format=table_format,
-                extract_header=extract_header,
-                extract_footer=extract_footer,
-                include_image_base64=include_images
-            )
-
-            # Parse and structure the response
-            return self._parse_response(ocr_response)
-
-        except Exception as e:
-            return {
-                "status": "error",
-                "error": str(e),
-                "pages": [],
-                "tables": [],
-                "metadata": {}
-            }
-
-    def _process_ocr_bytes(
-        self,
-        file_bytes: bytes,
-        filename: str,
-        table_format: Optional[str],
-        extract_header: bool,
-        extract_footer: bool,
-        include_images: bool
-    ) -> Dict[str, Any]:
-        """
-        Internal method to process OCR request from bytes (uploaded file).
-
-        Args:
-            file_bytes: Raw PDF bytes
-            filename: Original filename
-            table_format: Format for tables
-            extract_header: Whether to extract headers
-            extract_footer: Whether to extract footers
-            include_images: Whether to include images
-
-        Returns:
-            Structured extraction results
-        """
-        try:
-            # Step 1: Upload the bytes to Mistral with purpose='ocr'
             uploaded_file = self.client.files.upload(
-                file={
-                    "file_name": filename,
-                    "content": file_bytes
-                },
+                file={"file_name": file_name, "content": content},
                 purpose="ocr"
             )
-
-            # Step 2: Process OCR with the file_id
-            ocr_response = self.client.ocr.process(
-                model=self.model,
-                document={
-                    "type": "file",
-                    "file_id": uploaded_file.id
-                },
+            return self._run_ocr(
+                document={"type": "file", "file_id": uploaded_file.id},
                 table_format=table_format,
                 extract_header=extract_header,
                 extract_footer=extract_footer,
-                include_image_base64=include_images
+                include_images=include_images
             )
-
-            # Parse and structure the response
-            return self._parse_response(ocr_response)
-
         except Exception as e:
-            return {
-                "status": "error",
-                "error": str(e),
-                "pages": [],
-                "tables": [],
-                "metadata": {}
-            }
+            return self._error_result(e)
 
-    def _process_ocr(
+    def _run_ocr(
         self,
-        document_data: str,
-        document_type: str,
+        document: Dict[str, str],
         table_format: Optional[str],
         extract_header: bool,
         extract_footer: bool,
         include_images: bool
     ) -> Dict[str, Any]:
         """
-        Internal method to process OCR request from URL.
+        Call Mistral OCR API with a prepared document payload.
 
         Args:
-            document_data: URL to the document
-            document_type: "document_url"
+            document: Document dict (file_id or URL) for the OCR API
             table_format: Format for tables
             extract_header: Whether to extract headers
             extract_footer: Whether to extract footers
@@ -284,13 +206,6 @@ class MistralOCRClient:
             Structured extraction results
         """
         try:
-            # Prepare document payload for URL
-            document = {
-                "type": document_type,
-                "document_url": document_data
-            }
-
-            # Call Mistral OCR API
             ocr_response = self.client.ocr.process(
                 model=self.model,
                 document=document,
@@ -299,18 +214,20 @@ class MistralOCRClient:
                 extract_footer=extract_footer,
                 include_image_base64=include_images
             )
-
-            # Parse and structure the response
             return self._parse_response(ocr_response)
-
         except Exception as e:
-            return {
-                "status": "error",
-                "error": str(e),
-                "pages": [],
-                "tables": [],
-                "metadata": {}
-            }
+            return self._error_result(e)
+
+    @staticmethod
+    def _error_result(e: Exception) -> Dict[str, Any]:
+        """Return a standardized error dict."""
+        return {
+            "status": "error",
+            "error": str(e),
+            "pages": [],
+            "tables": [],
+            "metadata": {}
+        }
 
     def _parse_response(self, ocr_response: Any) -> Dict[str, Any]:
         """
@@ -394,7 +311,7 @@ class MistralOCRClient:
         self,
         extraction_result: Dict[str, Any],
         output_path: str,
-        format: str = "json"
+        output_format: str = "json"
     ) -> None:
         """
         Save extraction results to a file.
@@ -402,42 +319,18 @@ class MistralOCRClient:
         Args:
             extraction_result: Result from extract_from_file or extract_from_url
             output_path: Path where to save the results
-            format: Output format ("json" or "markdown")
+            output_format: Output format ("json" or "markdown")
         """
         output_path_obj = Path(output_path)
         output_path_obj.parent.mkdir(parents=True, exist_ok=True)
 
-        if format == "json":
+        if output_format == "json":
             with open(output_path, "w", encoding="utf-8") as f:
                 json.dump(extraction_result, f, indent=2, ensure_ascii=False)
 
-        elif format == "markdown":
+        elif output_format == "markdown":
             with open(output_path, "w", encoding="utf-8") as f:
-                f.write(f"# OCR Extraction Results\n\n")
-                f.write(f"**Status:** {extraction_result['status']}\n")
-                f.write(f"**Total Pages:** {extraction_result['metadata'].get('total_pages', 0)}\n\n")
-
-                if extraction_result["status"] == "error":
-                    f.write(f"**Error:** {extraction_result.get('error', 'Unknown error')}\n")
-                    return
-
-                for page in extraction_result["pages"]:
-                    f.write(f"## Page {page['page_number']}\n\n")
-
-                    if page.get("header"):
-                        f.write(f"**Header:**\n{page['header']}\n\n")
-
-                    f.write(f"{page['content']}\n\n")
-
-                    if page.get("footer"):
-                        f.write(f"**Footer:**\n{page['footer']}\n\n")
-
-                    if page.get("tables"):
-                        f.write(f"### Tables on Page {page['page_number']}\n\n")
-                        for table in page["tables"]:
-                            f.write(f"{table['content']}\n\n")
-
-                    f.write("---\n\n")
+                f.write(self.to_markdown(extraction_result))
 
     def to_markdown(self, extraction_result: Dict[str, Any]) -> str:
         """

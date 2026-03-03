@@ -1,70 +1,28 @@
 """
 Test manuel de l'agent Maths Auditor.
-Utilise le fichier extrait par Mistral OCR pour tester Gemini Code Execution.
+Appelle la vraie API Gemini pour valider l'integration end-to-end.
 
-Usage: python -m tests.test_maths_auditor_manual
+Usage: python -m scripts.manual_audit
 """
 
 import os
 import sys
-import re
-import io
 from datetime import datetime
 
-# Forcer UTF-8 pour Windows
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-
-# Ajouter le répertoire racine au path
+# Ajouter le repertoire racine au path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dotenv import load_dotenv
 load_dotenv()
 
 from src.agents.maths_auditor import MathsAuditor
-
-
-def extract_table_from_markdown(md_content: str, table_id: str) -> str:
-    """
-    Extrait un tableau du fichier markdown extrait par Mistral OCR.
-
-    Args:
-        md_content: Contenu du fichier markdown
-        table_id: ID du tableau (ex: 'tbl-0.md')
-
-    Returns:
-        Contenu du tableau au format markdown
-    """
-    # Pattern pour extraire le contenu du tableau (jusqu'a "' format_=")
-    pattern = rf"id='{table_id}' content=\"(.+?)\" format_="
-    match = re.search(pattern, md_content, re.DOTALL)
-
-    if not match:
-        # Essayer avec des apostrophes simples
-        pattern = rf"id='{table_id}' content='(.+?)' format_="
-        match = re.search(pattern, md_content, re.DOTALL)
-
-    if match:
-        # Remplacer les \n echappes par de vrais retours a la ligne
-        return match.group(1).replace('\\n', '\n')
-
-    return ""
+from src.core.utils import extract_table_markdown
 
 
 def save_results(result, input_file: str) -> str:
-    """
-    Sauvegarde les resultats d'audit dans un fichier markdown.
-
-    Args:
-        result: MathsAuditResult
-        input_file: Nom du fichier source
-
-    Returns:
-        Chemin du fichier cree
-    """
+    """Sauvegarde les resultats d'audit dans un fichier markdown."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     output_file = f"output/audit_results_{timestamp}.md"
-
-    # S'assurer que le dossier output existe
     os.makedirs("output", exist_ok=True)
 
     content = f"""# Rapport d'Audit Mathematique
@@ -90,15 +48,13 @@ def save_results(result, input_file: str) -> str:
     else:
         content += "Aucune erreur detectee.\n"
 
-    content += """
+    content += f"""
 ---
 
 ## Code Python Genere
 
 ```python
-"""
-    content += result.executable_code or "Aucun code genere"
-    content += """
+{result.executable_code or "Aucun code genere"}
 ```
 
 ---
@@ -106,17 +62,15 @@ def save_results(result, input_file: str) -> str:
 ## Resultat d'Execution
 
 ```
-"""
-    content += result.execution_result or "Aucun resultat d'execution"
-    content += """
+{result.execution_result or "Aucun resultat d'execution"}
 ```
 
 ---
 
 ## Reponse Complete du Modele
 
+{result.raw_response}
 """
-    content += result.raw_response
 
     with open(output_file, "w", encoding="utf-8") as f:
         f.write(content)
@@ -130,23 +84,54 @@ def main():
     print("=" * 60)
 
     # Charger le fichier extrait
-    input_file = "input/Pitch xref X Polar.ia 20.11-11_extraction.md"
+    input_file = "output/Slides de tests_extraction_20260203_150310.md"
 
     print(f"\n[FILE] Chargement du fichier: {input_file}")
+
+    if not os.path.exists(input_file):
+        print(f"[ERROR] Fichier introuvable: {input_file}")
+        print("Lancez d'abord l'extraction OCR avec: python -m src.main")
+        return
 
     with open(input_file, "r", encoding="utf-8") as f:
         md_content = f.read()
 
-    # Extraire le tableau P&L (tbl-0)
-    print("\n[TABLE] Extraction du tableau P&L (tbl-0)...")
-    table_pl = extract_table_from_markdown(md_content, "tbl-0.md")
+    # Chercher les tables dans le fichier
+    # Les tables extraites par Mistral OCR sont au format:
+    #   id='tbl-X.md' content="| ... |" format_='markdown'
+    import re
+    table_ids = re.findall(r"id='(tbl-\d+\.md)'", md_content)
 
-    if not table_pl:
-        print("[ERROR] Impossible d'extraire le tableau tbl-0")
+    if not table_ids:
+        print("[ERROR] Aucun tableau trouve dans le fichier d'extraction")
+        return
+
+    print(f"\n[INFO] {len(table_ids)} tableau(x) trouve(s): {table_ids}")
+
+    # Extraire le premier tableau
+    target_table_id = table_ids[0]
+    print(f"\n[TABLE] Extraction du tableau {target_table_id}...")
+
+    # Extraire le bloc brut du tableau pour utiliser extract_table_markdown
+    pattern = rf"id='{target_table_id}' content=\"(.+?)\" format_="
+    match = re.search(pattern, md_content, re.DOTALL)
+    if not match:
+        pattern = rf"id='{target_table_id}' content='(.+?)' format_="
+        match = re.search(pattern, md_content, re.DOTALL)
+
+    if not match:
+        print(f"[ERROR] Impossible d'extraire le tableau {target_table_id}")
+        return
+
+    raw_content = match.group(0)  # Le bloc complet pour extract_table_markdown
+    table_md = extract_table_markdown(raw_content)
+
+    if not table_md:
+        print("[ERROR] Tableau vide apres extraction")
         return
 
     print("\n--- TABLEAU EXTRAIT ---")
-    print(table_pl[:500] + "..." if len(table_pl) > 500 else table_pl)
+    print(table_md[:500] + "..." if len(table_md) > 500 else table_md)
     print("-" * 40)
 
     # Initialiser l'agent
@@ -162,7 +147,7 @@ def main():
     print("\n[AUDIT] Lancement de l'audit mathematique...")
     print("(Gemini va generer et executer du code Python)\n")
 
-    result = auditor.audit_table(table_pl, table_id="P&L_Arctica")
+    result = auditor.audit_table(table_md, table_id=target_table_id)
 
     # Afficher les resultats
     print("\n" + "=" * 60)
