@@ -5,9 +5,13 @@ This module provides a high-level interface to the Mistral OCR API
 for extracting structured content (text + tables) from financial PDF documents.
 """
 
+import io
 import os
 from pathlib import Path
 from typing import Dict, Any, Optional, List
+
+import fitz  # PyMuPDF
+from PIL import Image, ImageEnhance
 from mistralai import Mistral
 import json
 
@@ -47,7 +51,8 @@ class MistralOCRClient:
         table_format: str = "markdown",
         extract_header: bool = False,
         extract_footer: bool = False,
-        include_images: bool = True
+        include_images: bool = True,
+        preprocess: bool = False
     ) -> Dict[str, Any]:
         """
         Extract content from a local PDF file.
@@ -58,6 +63,8 @@ class MistralOCRClient:
             extract_header: Whether to extract headers separately
             extract_footer: Whether to extract footers separately
             include_images: Whether to include image base64 data
+            preprocess: If True, convert pages to grayscale + high contrast
+                        before OCR to improve reading on colored backgrounds
 
         Returns:
             Dictionary containing:
@@ -73,6 +80,17 @@ class MistralOCRClient:
         pdf_path_obj = Path(pdf_path)
         if not pdf_path_obj.exists():
             raise FileNotFoundError(f"PDF file not found: {pdf_path}")
+
+        if preprocess:
+            preprocessed_bytes = self._preprocess_pdf(pdf_path_obj)
+            return self._upload_and_process(
+                file_name=pdf_path_obj.name,
+                content=preprocessed_bytes,
+                table_format=table_format,
+                extract_header=extract_header,
+                extract_footer=extract_footer,
+                include_images=include_images
+            )
 
         # Open the file and delegate to the shared upload+process method
         with open(pdf_path_obj, "rb") as pdf_file:
@@ -92,7 +110,8 @@ class MistralOCRClient:
         table_format: str = "markdown",
         extract_header: bool = False,
         extract_footer: bool = False,
-        include_images: bool = True
+        include_images: bool = True,
+        preprocess: bool = False
     ) -> Dict[str, Any]:
         """
         Extract content from PDF bytes (for uploaded files).
@@ -104,13 +123,19 @@ class MistralOCRClient:
             extract_header: Whether to extract headers separately
             extract_footer: Whether to extract footers separately
             include_images: Whether to include image base64 data
+            preprocess: If True, convert pages to grayscale + high contrast
+                        before OCR to improve reading on colored backgrounds
 
         Returns:
             Dictionary containing extraction results (same format as extract_from_file)
         """
+        content = file_bytes
+        if preprocess:
+            content = self._preprocess_pdf(file_bytes)
+
         return self._upload_and_process(
             file_name=filename,
-            content=file_bytes,
+            content=content,
             table_format=table_format,
             extract_header=extract_header,
             extract_footer=extract_footer,
@@ -145,6 +170,71 @@ class MistralOCRClient:
             extract_footer=extract_footer,
             include_images=include_images
         )
+
+    def _preprocess_pdf(
+        self,
+        pdf_data,
+        dpi: int = 300,
+        contrast_factor: float = 2.0
+    ) -> bytes:
+        """
+        Preprocess a PDF for better OCR: grayscale + high contrast.
+
+        Converts each page to a high-resolution image, applies grayscale
+        conversion, then boosts contrast to eliminate colored/gray backgrounds
+        that degrade OCR accuracy.
+
+        Args:
+            pdf_data: File path (str/Path) or raw PDF bytes
+            dpi: Rendering resolution (default: 300)
+            contrast_factor: Contrast multiplier (default: 2.0)
+
+        Returns:
+            bytes: Preprocessed PDF as bytes, ready for Mistral upload
+        """
+        if isinstance(pdf_data, (str, Path)):
+            doc = fitz.open(pdf_data)
+        else:
+            doc = fitz.open(stream=pdf_data, filetype="pdf")
+
+        new_doc = fitz.Document()
+
+        for page_num in range(len(doc)):
+            page = doc.load_page(page_num)
+            pix = page.get_pixmap(dpi=dpi)
+
+            # Convert pixmap to PIL Image
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+
+            # Grayscale conversion (kills colored backgrounds)
+            img = img.convert("L")
+
+            # Boost contrast (makes text pop against any remaining gray)
+            enhancer = ImageEnhance.Contrast(img)
+            img = enhancer.enhance(contrast_factor)
+
+            # Back to RGB for PDF insertion
+            img = img.convert("RGB")
+
+            # Encode as PNG bytes
+            img_buffer = io.BytesIO()
+            img.save(img_buffer, format="PNG")
+            img_buffer.seek(0)
+
+            # Insert enhanced image into a new PDF page
+            new_page = new_doc.new_page(width=pix.width, height=pix.height)
+            new_page.insert_image(
+                fitz.Rect(0, 0, pix.width, pix.height),
+                stream=img_buffer.read()
+            )
+
+        # Export the preprocessed PDF as bytes
+        output = io.BytesIO()
+        new_doc.save(output)
+        new_doc.close()
+        doc.close()
+
+        return output.getvalue()
 
     def _upload_and_process(
         self,

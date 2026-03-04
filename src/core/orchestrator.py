@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from src.core.utils import extract_table_markdown
 from src.extractors.mistral_client import MistralOCRClient
 from src.agents.maths_auditor import MathsAuditor, MathsAuditResult
+from src.agents.semantic_auditor import SemanticAuditor, SemanticAuditResult
 
 logger = logging.getLogger(__name__)
 
@@ -85,9 +86,12 @@ class AuditOrchestrator:
         self,
         mistral_api_key: Optional[str] = None,
         gemini_api_key: Optional[str] = None,
+        preprocess_ocr: bool = False,
     ):
         self.ocr_client = MistralOCRClient(api_key=mistral_api_key)
         self.maths_auditor = MathsAuditor(api_key=gemini_api_key)
+        self.semantic_auditor = SemanticAuditor(api_key=gemini_api_key)
+        self.preprocess_ocr = preprocess_ocr
         self._error_counter = 0
 
     # ── Points d'entrée publics ──────────────────
@@ -102,7 +106,9 @@ class AuditOrchestrator:
         Returns:
             AuditReport avec les résultats de l'audit
         """
-        extraction = self.ocr_client.extract_from_file(pdf_path)
+        extraction = self.ocr_client.extract_from_file(
+            pdf_path, preprocess=self.preprocess_ocr
+        )
         doc_id = Path(pdf_path).stem
         return self._run_pipeline(extraction, doc_id)
 
@@ -117,8 +123,14 @@ class AuditOrchestrator:
         Returns:
             AuditReport avec les résultats de l'audit
         """
-        extraction = self.ocr_client.extract_from_bytes(file_bytes, filename)
+        extraction = self.ocr_client.extract_from_bytes(
+            file_bytes, filename, preprocess=self.preprocess_ocr
+        )
         doc_id = Path(filename).stem
+        return self._run_pipeline(extraction, doc_id)
+
+    def audit_extraction(self, extraction: Dict[str, Any], doc_id: str) -> AuditReport:
+        """Lance le pipeline d'audit sur des données déjà extraites (sans refaire l'OCR)."""
         return self._run_pipeline(extraction, doc_id)
 
     # ── Pipeline interne ─────────────────────────
@@ -151,18 +163,17 @@ class AuditOrchestrator:
 
     def _audit_page(self, page_data: Dict[str, Any]) -> PageAuditResult:
         """
-        Audite toutes les tables d'une page.
+        Audite toutes les tables d'une page (maths) puis la page entière (sémantique).
 
-        Si une table provoque une erreur API, la page est marquée
-        UNREADABLE pour cette table mais le pipeline continue.
+        Si un agent provoque une erreur API, la page est marquée
+        UNREADABLE pour cet élément mais le pipeline continue.
         """
         page_num = page_data["page_number"]
         anomalies: List[Anomaly] = []
 
         tables = page_data.get("tables", [])
-        if not tables:
-            return PageAuditResult(page_number=page_num, status="CLEAN")
 
+        # ── Audit mathématique (par table) ────────────
         for table in tables:
             table_id = table.get("table_id", f"page{page_num}_unknown")
             table_md = extract_table_markdown(table.get("content", ""))
@@ -182,6 +193,29 @@ class AuditOrchestrator:
                     severity="UNREADABLE",
                     description=f"Erreur lors de l'audit: {e}",
                     context=table_id,
+                ))
+
+        # ── Audit sémantique (page complète) ──────────
+        full_page_md = page_data.get("content", "")
+        for table in tables:
+            table_md = extract_table_markdown(table.get("content", ""))
+            if table_md:
+                full_page_md += "\n\n" + table_md
+
+        if full_page_md.strip():
+            try:
+                sem_result = self.semantic_auditor.audit_page(
+                    full_page_md, page_id=f"page{page_num}"
+                )
+                anomalies.extend(self._convert_semantic_findings(sem_result))
+            except Exception as e:
+                logger.error("Erreur audit sémantique page %s: %s", page_num, e)
+                anomalies.append(Anomaly(
+                    id=self._next_error_id(),
+                    category="SYSTEM",
+                    severity="UNREADABLE",
+                    description=f"Erreur audit sémantique: {e}",
+                    context=f"page{page_num}",
                 ))
 
         status = "FLAGGED" if anomalies else "CLEAN"
@@ -205,6 +239,30 @@ class AuditOrchestrator:
                 severity=severity_map.get(error.get("severity", "high"), "HIGH"),
                 description=error.get("description", "Erreur de calcul"),
                 context=result.table_id,
+            ))
+        return anomalies
+
+    def _convert_semantic_findings(self, result: SemanticAuditResult) -> List[Anomaly]:
+        """
+        Convertit les findings du SemanticAuditor vers le format Anomaly.
+
+        Le SemanticAuditor retourne des dicts {"type", "description", "severity"}.
+        On les mappe vers le format standardisé des specs.
+        """
+        severity_map = {
+            "high": "CRITICAL",
+            "medium": "HIGH",
+            "info": "LOW_CONFIDENCE",
+            "low": "LOW_CONFIDENCE",
+        }
+        anomalies = []
+        for finding in result.findings:
+            anomalies.append(Anomaly(
+                id=self._next_error_id(),
+                category="SEMANTIC",
+                severity=severity_map.get(finding.get("severity", "medium"), "HIGH"),
+                description=finding.get("description", "Anomalie sémantique"),
+                context=result.page_id,
             ))
         return anomalies
 

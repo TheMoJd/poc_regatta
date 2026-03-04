@@ -1,5 +1,5 @@
 """
-Fixtures pytest pour les tests du MathsAuditor.
+Fixtures pytest pour les tests du MathsAuditor et SemanticAuditor.
 Fournit le chargement des fixtures Markdown et les mocks de l'API Gemini.
 """
 
@@ -232,5 +232,157 @@ def mock_auditor():
 
             from src.agents.maths_auditor import MathsAuditor
             auditor = MathsAuditor(api_key="test-fake-key")
+
+            yield auditor, mock_client_instance
+
+
+# ══════════════════════════════════════════════
+# SEMANTIC AUDITOR — Fixtures et mocks
+# ══════════════════════════════════════════════
+
+# ──────────────────────────────────────────────
+# Section 5 : Fixtures pages pour SemanticAuditor
+# ──────────────────────────────────────────────
+
+@pytest.fixture
+def page_coherent_md():
+    return _load_fixture("page_coherent")
+
+
+@pytest.fixture
+def page_semantic_errors_md():
+    return _load_fixture("page_semantic_errors")
+
+
+# ──────────────────────────────────────────────
+# Section 6 : Factory de mock pour reponses Gemini texte (sans code execution)
+# ──────────────────────────────────────────────
+
+def build_gemini_text_response(text_content: str) -> MagicMock:
+    """
+    Construit un MagicMock pour une reponse Gemini SANS code execution.
+
+    Utilise par le SemanticAuditor qui recoit du JSON en reponse directe.
+    Plus simple que build_gemini_response() : une seule part texte.
+    """
+    mock_response = MagicMock()
+    mock_response.text = text_content
+    mock_response.candidates = [MagicMock()]
+    mock_response.candidates[0].content = MagicMock()
+
+    text_part = MagicMock()
+    text_part.text = text_content
+    text_part.executable_code = None
+    text_part.code_execution_result = None
+    mock_response.candidates[0].content.parts = [text_part]
+
+    return mock_response
+
+
+# ──────────────────────────────────────────────
+# Section 7 : Reponses mock pre-construites pour SemanticAuditor
+# ──────────────────────────────────────────────
+
+import json as _json
+
+SEMANTIC_MOCK_RESPONSES = {
+    "page_coherent": build_gemini_text_response(_json.dumps({
+        "coherence": [
+            {
+                "texte": "L'EBITDA combiné du Groupe s'élève à 136k€ en FY21",
+                "valeur_texte": "136k€",
+                "tableau_valeur": "136",
+                "tableau_ligne": "EBITDA",
+                "tableau_colonne": "FY21",
+                "statut": "PASS",
+            },
+            {
+                "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
+                "valeur_texte": "2,896k€",
+                "tableau_valeur": "2,896",
+                "tableau_ligne": "CA",
+                "tableau_colonne": "FY21",
+                "statut": "PASS",
+            },
+            {
+                "texte": "La marge brute s'établit à 2,712k€ en FY21",
+                "valeur_texte": "2,712k€",
+                "tableau_valeur": "2,712",
+                "tableau_ligne": "Marge brute",
+                "tableau_colonne": "FY21",
+                "statut": "PASS",
+            },
+        ],
+        "orthographe": [],
+    })),
+    "page_semantic_errors": build_gemini_text_response(_json.dumps({
+        "coherence": [
+            {
+                "texte": "L'EBITDA combiné du Groupe s'élève à 150k€ en FY21",
+                "valeur_texte": "150k€",
+                "tableau_valeur": "136",
+                "tableau_ligne": "EBITDA",
+                "tableau_colonne": "FY21",
+                "statut": "FAIL",
+            },
+            {
+                "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
+                "valeur_texte": "2,896k€",
+                "tableau_valeur": "2,896",
+                "tableau_ligne": "CA",
+                "tableau_colonne": "FY21",
+                "statut": "PASS",
+            },
+            {
+                "texte": "Les coûts de marketing s'élèvent à 275k€",
+                "valeur_texte": "275k€",
+                "tableau_valeur": None,
+                "tableau_ligne": None,
+                "tableau_colonne": None,
+                "statut": "INFO",
+                "raison": "sous-détail absent du tableau",
+            },
+        ],
+        "orthographe": [
+            {
+                "extrait": "les vertures de nouveaux établissements",
+                "correction": "les ouvertures de nouveaux établissements",
+                "type": "faute",
+            },
+        ],
+    })),
+}
+
+
+@pytest.fixture
+def mock_semantic_response_coherent():
+    return SEMANTIC_MOCK_RESPONSES["page_coherent"]
+
+
+@pytest.fixture
+def mock_semantic_response_errors():
+    return SEMANTIC_MOCK_RESPONSES["page_semantic_errors"]
+
+
+# ──────────────────────────────────────────────
+# Section 8 : SemanticAuditor avec client Gemini mocke
+# ──────────────────────────────────────────────
+
+@pytest.fixture
+def mock_semantic_auditor():
+    """
+    Cree un SemanticAuditor avec un client Gemini mocke.
+
+    Retourne (auditor, mock_client) pour que le test puisse configurer :
+        mock_client.models.generate_content.return_value = <mock_response>
+    avant d'appeler auditor.audit_page().
+    """
+    with patch.dict(os.environ, {"GEMINI_API_KEY": "test-fake-key"}):
+        with patch("src.agents.semantic_auditor.genai.Client") as MockClientClass:
+            mock_client_instance = MagicMock()
+            MockClientClass.return_value = mock_client_instance
+
+            from src.agents.semantic_auditor import SemanticAuditor
+            auditor = SemanticAuditor(api_key="test-fake-key")
 
             yield auditor, mock_client_instance
