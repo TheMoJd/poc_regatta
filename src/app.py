@@ -8,6 +8,7 @@ Phase 2 : Audit via MathsAuditor + SemanticAuditor (Gemini)
 import streamlit as st
 import sys
 import os
+import time
 from pathlib import Path
 
 # Add project root to path for src.* imports
@@ -71,7 +72,8 @@ if uploaded_file:
             with st.spinner("Initialisation du client Mistral OCR..."):
                 client = MistralOCRClient()
 
-            with st.spinner("Extraction en cours... Cela peut prendre quelques secondes."):
+            with st.spinner("Extraction en cours..."):
+                t0 = time.time()
                 result = client.extract_from_bytes(
                     file_bytes=uploaded_file.read(),
                     filename=uploaded_file.name,
@@ -79,10 +81,11 @@ if uploaded_file:
                     include_images=include_images,
                     preprocess=preprocess_ocr,
                 )
+                elapsed_ocr = time.time() - t0
 
             st.session_state["extraction_result"] = result
+            st.session_state["elapsed_ocr"] = elapsed_ocr
             st.session_state["filename"] = uploaded_file.name
-            # Reset audit report when new extraction
             st.session_state.pop("audit_report", None)
 
         except ValueError as e:
@@ -101,6 +104,10 @@ if "extraction_result" in st.session_state:
     if result["status"] == "error":
         st.error(f"Erreur OCR : {result.get('error', 'Erreur inconnue')}")
     else:
+        elapsed_ocr = st.session_state.get("elapsed_ocr")
+        if elapsed_ocr is not None:
+            st.success(f"Extraction terminée en **{elapsed_ocr:.1f}s**")
+
         # Metrics
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -144,14 +151,31 @@ if "extraction_result" in st.session_state:
             use_container_width=True,
         ):
             try:
-                with st.spinner("Initialisation de l'orchestrateur..."):
-                    orchestrator = AuditOrchestrator(preprocess_ocr=preprocess_ocr)
+                orchestrator = AuditOrchestrator(preprocess_ocr=preprocess_ocr)
+                doc_id = Path(filename).stem
+                total_pages = len(result["pages"])
 
-                with st.spinner("Audit en cours... Les agents Gemini analysent chaque page."):
-                    doc_id = Path(filename).stem
-                    report = orchestrator.audit_extraction(result, doc_id)
+                progress_bar = st.progress(0, text="Initialisation de l'audit...")
+                status_text = st.empty()
+
+                def on_page(current, total):
+                    progress_bar.progress(
+                        current / total,
+                        text=f"Audit en cours — page {current}/{total}",
+                    )
+                    status_text.info(
+                        f"Page {current}/{total} — MathsAuditor + SemanticAuditor..."
+                    )
+
+                t0 = time.time()
+                report = orchestrator.audit_extraction(result, doc_id, page_callback=on_page)
+                elapsed_audit = time.time() - t0
+
+                progress_bar.progress(1.0, text=f"Audit terminé en {elapsed_audit:.1f}s")
+                status_text.empty()
 
                 st.session_state["audit_report"] = report
+                st.session_state["elapsed_audit"] = elapsed_audit
 
             except ValueError as e:
                 st.error(f"Erreur de configuration : {e}")
@@ -164,6 +188,10 @@ if "extraction_result" in st.session_state:
         if "audit_report" in st.session_state:
             report = st.session_state["audit_report"]
 
+            elapsed_audit = st.session_state.get("elapsed_audit")
+            st.success(
+                f"Audit terminé en **{elapsed_audit:.1f}s**" if elapsed_audit else "Audit terminé"
+            )
             st.divider()
             st.subheader("📋 Rapport d'audit")
 

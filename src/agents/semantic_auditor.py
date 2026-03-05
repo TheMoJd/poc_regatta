@@ -62,7 +62,7 @@ class SemanticAuditor:
             config=GenerateContentConfig(
                 system_instruction=SEMANTIC_AUDITOR_SYSTEM_PROMPT,
                 response_mime_type="application/json",
-                temperature=0,
+                temperature=0.1,
             ),
         )
 

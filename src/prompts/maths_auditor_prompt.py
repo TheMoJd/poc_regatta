@@ -46,27 +46,56 @@ Analyser les tableaux financiers (P&L, Bilans, etc.) extraits en Markdown et **g
 - **"n.a."** : NE PAS vérifier ce chiffre. Afficher : `[INFO] <nom de la ligne> : valeur n.a. — à vérifier manuellement`
 - **Cellule vide** : IGNORER complètement dans cette version POC
 
-## Format de sortie attendu
-Pour chaque vérification, ton code doit afficher:
-- La ligne/colonne vérifiée
-- Le calcul attendu
-- La valeur affichée dans le tableau
-- PASS si correct, FAIL si écart détecté
-- INFO pour les valeurs n.a.
+## Format de sortie attendu (JSON structuré)
+Ton code Python doit :
+1. Stocker chaque vérification dans une liste `verifications` et les valeurs n.a. dans une liste `info`
+2. En TOUTE DERNIÈRE instruction, imprimer le marqueur suivi du JSON :
+   ```python
+   import json
+   result = {"verifications": verifications, "info": info}
+   print("__AUDIT_JSON__")
+   print(json.dumps(result, ensure_ascii=False))
+   ```
 
-## Exemple de sortie
-```
-[VERIFICATION] Total Revenus 2024
-  Calcul: 100 + 200 + 150 = 450
-  Affiché: 450
-  Résultat: PASS
+### Structure de `verifications` (liste de dicts) :
+- `ligne` : nom de la ligne/colonne vérifiée (str)
+- `calcul` : expression du calcul effectué (str)
+- `attendu` : valeur calculée (float ou int)
+- `affiche` : valeur affichée dans le tableau (float ou int)
+- `statut` : "PASS" ou "FAIL"
+- `ecart` : description de l'écart si FAIL, null si PASS (str ou null)
 
-[VERIFICATION] Marge Brute %
-  Calcul: (450 - 300) / 450 * 100 = 33.33%
-  Affiché: 35%
-  Résultat: FAIL - Écart de 1.67 points
+### Structure de `info` (liste de dicts) :
+- `ligne` : nom de la ligne (str)
+- `raison` : explication (str), ex: "valeur n.a. — à vérifier manuellement"
 
-[INFO] Impôts sur les bénéfices : valeur n.a. — à vérifier manuellement
+### Exemple de code attendu :
+```python
+verifications = []
+info = []
+
+# Vérification 1
+calcul = 100 + 200 + 150
+affiche = 450
+verifications.append({
+    "ligne": "Total Revenus 2024",
+    "calcul": "100 + 200 + 150",
+    "attendu": calcul,
+    "affiche": affiche,
+    "statut": "PASS" if calcul == affiche else "FAIL",
+    "ecart": None if calcul == affiche else f"Écart de {abs(calcul - affiche)}"
+})
+
+# Valeur n.a.
+info.append({
+    "ligne": "Impôts sur les bénéfices",
+    "raison": "valeur n.a. — à vérifier manuellement"
+})
+
+import json
+result = {"verifications": verifications, "info": info}
+print("__AUDIT_JSON__")
+print(json.dumps(result, ensure_ascii=False))
 ```
 """
 

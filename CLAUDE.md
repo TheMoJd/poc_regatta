@@ -1,7 +1,11 @@
 # FINANCIAL AUDIT POC - CLAUDE INSTRUCTIONS
 
 ## 🧠 Project Architecture: MAKER (Hybrid)
-We are building a Financial Audit POC using a Micro-Agent architecture.
+We are building a Financial Audit POC using a Micro-Agent architecture. L'idée est une appli en prod digne d'un SAAS à succès mondiale dans le doamine de la finance. 
+
+## Role 
+You are a Senior AI Engieer who builds code for a successful international SAAS.
+ 
 - **Extraction Layer:** Mistral OCR API (Input: PDF -> Output: Markdown).
 - **Reasoning Layer:** Google Gemini 3 Pro (Input: Markdown -> Output: Audit Report).
 - **Orchestration:** Python (Sequential Logic).

@@ -2,10 +2,12 @@
 Orchestrateur du pipeline d'audit financier.
 
 Connecte l'extraction OCR (Mistral) aux agents d'audit (Gemini)
-selon un pipeline séquentiel : PDF → Extraction → Audit → Rapport.
+avec parallélisation des appels API via ThreadPoolExecutor.
 """
 
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
@@ -93,6 +95,8 @@ class AuditOrchestrator:
         self.semantic_auditor = SemanticAuditor(api_key=gemini_api_key)
         self.preprocess_ocr = preprocess_ocr
         self._error_counter = 0
+        self._error_lock = threading.Lock()
+        self.max_workers = 10  # Limite de requêtes API parallèles
 
     # ── Points d'entrée publics ──────────────────
 
@@ -129,19 +133,40 @@ class AuditOrchestrator:
         doc_id = Path(filename).stem
         return self._run_pipeline(extraction, doc_id)
 
-    def audit_extraction(self, extraction: Dict[str, Any], doc_id: str) -> AuditReport:
-        """Lance le pipeline d'audit sur des données déjà extraites (sans refaire l'OCR)."""
-        return self._run_pipeline(extraction, doc_id)
+    def audit_extraction(
+        self,
+        extraction: Dict[str, Any],
+        doc_id: str,
+        page_callback=None,
+    ) -> AuditReport:
+        """
+        Lance le pipeline d'audit sur des données déjà extraites (sans refaire l'OCR).
+
+        Args:
+            page_callback: Callable optionnel appelé avant chaque page.
+                           Signature : page_callback(current: int, total: int)
+        """
+        return self._run_pipeline(extraction, doc_id, page_callback)
 
     # ── Pipeline interne ─────────────────────────
 
-    def _run_pipeline(self, extraction: Dict[str, Any], doc_id: str) -> AuditReport:
+    def _run_pipeline(
+        self,
+        extraction: Dict[str, Any],
+        doc_id: str,
+        page_callback=None,
+    ) -> AuditReport:
         """
-        Exécute le pipeline d'audit sur un résultat d'extraction.
+        Exécute le pipeline d'audit avec parallélisation des appels API.
+
+        Tous les appels Gemini (maths par table + sémantique par page) sont
+        soumis en parallèle dans un seul ThreadPoolExecutor. Les résultats
+        sont ensuite regroupés par page pour construire le rapport.
 
         Args:
             extraction: Résultat de MistralOCRClient (dict avec pages, tables, etc.)
             doc_id: Identifiant du document
+            page_callback: Callable optionnel page_callback(current, total)
 
         Returns:
             AuditReport compilé
@@ -153,75 +178,113 @@ class AuditOrchestrator:
             logger.error("Extraction OCR échouée: %s", extraction.get("error"))
             return self._build_error_report(doc_id, extraction.get("error", "Unknown"))
 
-        # Auditer chaque page
-        page_results = []
-        for page_data in extraction["pages"]:
-            page_result = self._audit_page(page_data)
-            page_results.append(page_result)
+        pages = extraction["pages"]
+        total = len(pages)
+
+        # Structure pour stocker les futures groupées par page
+        page_tasks: Dict[int, Dict[str, Any]] = {}
+
+        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+            # ── Soumettre TOUTES les tâches en parallèle ──────
+            for page_data in pages:
+                page_num = page_data["page_number"]
+                page_tasks[page_num] = {"maths": [], "semantic": None}
+
+                tables = page_data.get("tables", [])
+
+                # Maths : un appel par table
+                for table in tables:
+                    table_id = table.get("table_id", f"page{page_num}_unknown")
+                    table_md = extract_table_markdown(table.get("content", ""))
+                    if not table_md:
+                        logger.warning("Table %s vide, skip", table_id)
+                        continue
+                    future = executor.submit(
+                        self._audit_single_table, table_md, table_id
+                    )
+                    page_tasks[page_num]["maths"].append(future)
+
+                # Sémantique : un appel par page
+                full_page_md = self._build_full_page_md(page_data)
+                if full_page_md.strip():
+                    future = executor.submit(
+                        self._audit_single_page_semantic, full_page_md, page_num
+                    )
+                    page_tasks[page_num]["semantic"] = future
+
+            # ── Collecter les résultats page par page ─────────
+            page_results = []
+            completed = 0
+
+            for page_data in pages:
+                page_num = page_data["page_number"]
+                tasks = page_tasks[page_num]
+                anomalies: List[Anomaly] = []
+
+                # Résultats maths (bloque jusqu'à complétion de chaque future)
+                for future in tasks["maths"]:
+                    anomalies.extend(future.result())
+
+                # Résultat sémantique
+                if tasks["semantic"]:
+                    anomalies.extend(tasks["semantic"].result())
+
+                status = "FLAGGED" if anomalies else "CLEAN"
+                page_results.append(PageAuditResult(
+                    page_number=page_num, status=status, anomalies=anomalies
+                ))
+
+                completed += 1
+                if page_callback:
+                    page_callback(completed, total)
 
         return self._compile_report(doc_id, page_results)
 
-    def _audit_page(self, page_data: Dict[str, Any]) -> PageAuditResult:
-        """
-        Audite toutes les tables d'une page (maths) puis la page entière (sémantique).
+    # ── Tâches unitaires (exécutées dans les threads) ──
 
-        Si un agent provoque une erreur API, la page est marquée
-        UNREADABLE pour cet élément mais le pipeline continue.
-        """
-        page_num = page_data["page_number"]
-        anomalies: List[Anomaly] = []
+    def _audit_single_table(self, table_md: str, table_id: str) -> List[Anomaly]:
+        """Audite une table (maths). Appelée dans un thread du pool."""
+        try:
+            result = self.maths_auditor.audit_table(table_md, table_id)
+            return self._convert_maths_errors(result)
+        except Exception as e:
+            logger.error("Erreur audit table %s: %s", table_id, e)
+            return [Anomaly(
+                id=self._next_error_id(),
+                category="SYSTEM",
+                severity="UNREADABLE",
+                description=f"Erreur lors de l'audit: {e}",
+                context=table_id,
+            )]
 
-        tables = page_data.get("tables", [])
+    def _audit_single_page_semantic(
+        self, full_page_md: str, page_num: int
+    ) -> List[Anomaly]:
+        """Audite une page (sémantique). Appelée dans un thread du pool."""
+        try:
+            sem_result = self.semantic_auditor.audit_page(
+                full_page_md, page_id=f"page{page_num}"
+            )
+            return self._convert_semantic_findings(sem_result)
+        except Exception as e:
+            logger.error("Erreur audit sémantique page %s: %s", page_num, e)
+            return [Anomaly(
+                id=self._next_error_id(),
+                category="SYSTEM",
+                severity="UNREADABLE",
+                description=f"Erreur audit sémantique: {e}",
+                context=f"page{page_num}",
+            )]
 
-        # ── Audit mathématique (par table) ────────────
-        for table in tables:
-            table_id = table.get("table_id", f"page{page_num}_unknown")
-            table_md = extract_table_markdown(table.get("content", ""))
-
-            if not table_md:
-                logger.warning("Table %s vide, skip", table_id)
-                continue
-
-            try:
-                result = self.maths_auditor.audit_table(table_md, table_id)
-                anomalies.extend(self._convert_maths_errors(result))
-            except Exception as e:
-                logger.error("Erreur audit table %s: %s", table_id, e)
-                anomalies.append(Anomaly(
-                    id=self._next_error_id(),
-                    category="SYSTEM",
-                    severity="UNREADABLE",
-                    description=f"Erreur lors de l'audit: {e}",
-                    context=table_id,
-                ))
-
-        # ── Audit sémantique (page complète) ──────────
+    @staticmethod
+    def _build_full_page_md(page_data: Dict[str, Any]) -> str:
+        """Construit le markdown complet d'une page (texte + tables)."""
         full_page_md = page_data.get("content", "")
-        for table in tables:
+        for table in page_data.get("tables", []):
             table_md = extract_table_markdown(table.get("content", ""))
             if table_md:
                 full_page_md += "\n\n" + table_md
-
-        if full_page_md.strip():
-            try:
-                sem_result = self.semantic_auditor.audit_page(
-                    full_page_md, page_id=f"page{page_num}"
-                )
-                anomalies.extend(self._convert_semantic_findings(sem_result))
-            except Exception as e:
-                logger.error("Erreur audit sémantique page %s: %s", page_num, e)
-                anomalies.append(Anomaly(
-                    id=self._next_error_id(),
-                    category="SYSTEM",
-                    severity="UNREADABLE",
-                    description=f"Erreur audit sémantique: {e}",
-                    context=f"page{page_num}",
-                ))
-
-        status = "FLAGGED" if anomalies else "CLEAN"
-        return PageAuditResult(
-            page_number=page_num, status=status, anomalies=anomalies
-        )
+        return full_page_md
 
     def _convert_maths_errors(self, result: MathsAuditResult) -> List[Anomaly]:
         """
@@ -318,6 +381,7 @@ class AuditOrchestrator:
         )
 
     def _next_error_id(self) -> str:
-        """Génère un identifiant unique incrémental pour chaque anomalie."""
-        self._error_counter += 1
-        return f"err_{self._error_counter}"
+        """Génère un identifiant unique incrémental (thread-safe)."""
+        with self._error_lock:
+            self._error_counter += 1
+            return f"err_{self._error_counter}"

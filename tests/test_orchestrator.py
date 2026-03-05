@@ -13,6 +13,7 @@ import pytest
 
 from src.core.utils import extract_table_markdown
 from src.agents.maths_auditor import MathsAuditResult
+from src.agents.semantic_auditor import SemanticAuditResult
 
 
 # ══════════════════════════════════════════════
@@ -115,10 +116,21 @@ def _make_error_extraction() -> dict:
 SAMPLE_TABLE_MD = "| Projet | FY22 | FY23 |\n| --- | --- | --- |\n| CA | 100 | 200 |"
 
 
+def _make_clean_semantic_result(page_id: str = "page1") -> SemanticAuditResult:
+    """Crée un résultat SemanticAuditor sans anomalies."""
+    return SemanticAuditResult(
+        page_id=page_id,
+        summary="Aucune anomalie",
+        findings=[],
+        raw_response="{}",
+    )
+
+
 @pytest.fixture
 def mock_orchestrator():
     """
-    Crée un AuditOrchestrator avec MistralOCRClient et MathsAuditor mockés.
+    Crée un AuditOrchestrator avec MistralOCRClient, MathsAuditor
+    et SemanticAuditor mockés.
 
     Retourne (orchestrator, mock_ocr_client, mock_maths_auditor).
     """
@@ -127,12 +139,18 @@ def mock_orchestrator():
         "GEMINI_API_KEY": "test-gemini-key",
     }):
         with patch("src.core.orchestrator.MistralOCRClient") as MockOCR, \
-             patch("src.core.orchestrator.MathsAuditor") as MockMaths:
+             patch("src.core.orchestrator.MathsAuditor") as MockMaths, \
+             patch("src.core.orchestrator.SemanticAuditor") as MockSemantic:
 
             mock_ocr = MagicMock()
             mock_maths = MagicMock()
+            mock_semantic = MagicMock()
             MockOCR.return_value = mock_ocr
             MockMaths.return_value = mock_maths
+            MockSemantic.return_value = mock_semantic
+
+            # Par défaut, le SemanticAuditor ne trouve rien
+            mock_semantic.audit_page.return_value = _make_clean_semantic_result()
 
             from src.core.orchestrator import AuditOrchestrator
             orchestrator = AuditOrchestrator(
@@ -301,7 +319,9 @@ class TestAuditOrchestrator:
 
         report = orch.audit_pdf_bytes(b"fake-pdf", "test.pdf")
 
-        mock_ocr.extract_from_bytes.assert_called_once_with(b"fake-pdf", "test.pdf")
+        mock_ocr.extract_from_bytes.assert_called_once_with(
+            b"fake-pdf", "test.pdf", preprocess=False
+        )
         assert report.document_id == "test"
 
     def test_to_dict_format_matches_specs(self, mock_orchestrator):

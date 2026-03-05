@@ -1,13 +1,15 @@
 """
 Tests pytest pour l'agent MathsAuditor.
 
-4 classes de tests :
-1. TestParseErrors    - teste _parse_errors() directement
-2. TestGenerateSummary - teste _generate_summary() directement
-3. TestAuditTable     - teste audit_table() avec Gemini mocke
-4. TestEdgeCases      - cas limites et gestion d'erreurs
+5 classes de tests :
+1. TestParseJsonOutput - teste _parse_json_output() (nouveau format JSON)
+2. TestParseErrors     - teste _parse_errors() (fallback texte + JSON)
+3. TestGenerateSummary - teste _generate_summary() directement
+4. TestAuditTable      - teste audit_table() avec Gemini mocke
+5. TestEdgeCases       - cas limites et gestion d'erreurs
 """
 
+import json
 import os
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -31,7 +33,113 @@ def auditor_instance():
 
 
 # ══════════════════════════════════════════════
-# CLASSE 1 : Test _parse_errors()
+# CLASSE 1 : Test _parse_json_output()
+# ══════════════════════════════════════════════
+
+def _make_json_output(verifications=None, info=None):
+    """Helper : construit une sortie code execution avec le marqueur JSON."""
+    data = {
+        "verifications": verifications or [],
+        "info": info or [],
+    }
+    return f"Debug output line 1\n__AUDIT_JSON__\n{json.dumps(data, ensure_ascii=False)}"
+
+
+class TestParseJsonOutput:
+    """Teste la methode _parse_json_output() (parsing JSON structure)."""
+
+    def test_all_pass_returns_empty(self, auditor_instance):
+        """Quand toutes les verifications sont PASS, aucune erreur."""
+        output = _make_json_output(verifications=[
+            {"ligne": "Revenue FY22", "calcul": "1200+300", "attendu": 1500,
+             "affiche": 1500, "statut": "PASS", "ecart": None},
+            {"ligne": "Revenue FY23", "calcul": "1800+200", "attendu": 2000,
+             "affiche": 2000, "statut": "PASS", "ecart": None},
+        ])
+        result = auditor_instance._parse_json_output(output)
+        assert result == []
+
+    def test_fail_detected(self, auditor_instance):
+        """Une verification FAIL produit une erreur calculation_error."""
+        output = _make_json_output(verifications=[
+            {"ligne": "Revenue FY23", "calcul": "1800+200", "attendu": 2000,
+             "affiche": 2100, "statut": "FAIL", "ecart": "Ecart de 100"},
+        ])
+        result = auditor_instance._parse_json_output(output)
+        assert len(result) == 1
+        assert result[0]["type"] == "calculation_error"
+        assert result[0]["severity"] == "high"
+        assert "Revenue FY23" in result[0]["description"]
+        assert "2000" in result[0]["description"]
+        assert "2100" in result[0]["description"]
+        assert "Ecart de 100" in result[0]["description"]
+
+    def test_multiple_fails(self, auditor_instance):
+        """Plusieurs FAIL produisent autant d'erreurs."""
+        output = _make_json_output(verifications=[
+            {"ligne": "Revenue", "calcul": "x", "attendu": 100,
+             "affiche": 200, "statut": "FAIL", "ecart": "Ecart"},
+            {"ligne": "COGS", "calcul": "y", "attendu": 50,
+             "affiche": 60, "statut": "FAIL", "ecart": "Ecart"},
+            {"ligne": "Marge", "calcul": "z", "attendu": 50,
+             "affiche": 50, "statut": "PASS", "ecart": None},
+        ])
+        result = auditor_instance._parse_json_output(output)
+        assert len(result) == 2
+
+    def test_info_detected_as_manual_review(self, auditor_instance):
+        """Les entrees info produisent des manual_review_required."""
+        output = _make_json_output(info=[
+            {"ligne": "Impots", "raison": "valeur n.a. — a verifier"},
+        ])
+        result = auditor_instance._parse_json_output(output)
+        assert len(result) == 1
+        assert result[0]["type"] == "manual_review_required"
+        assert result[0]["severity"] == "info"
+        assert "Impots" in result[0]["description"]
+
+    def test_mixed_fail_and_info(self, auditor_instance):
+        """Un mix de FAIL et INFO produit les deux types."""
+        output = _make_json_output(
+            verifications=[
+                {"ligne": "Rev", "calcul": "x", "attendu": 100,
+                 "affiche": 200, "statut": "FAIL", "ecart": "err"},
+            ],
+            info=[
+                {"ligne": "Tax", "raison": "n.a."},
+            ],
+        )
+        result = auditor_instance._parse_json_output(output)
+        assert len(result) == 2
+        types = {e["type"] for e in result}
+        assert "calculation_error" in types
+        assert "manual_review_required" in types
+
+    def test_no_marker_returns_none(self, auditor_instance):
+        """Sans marqueur __AUDIT_JSON__, retourne None (fallback)."""
+        output = "[VERIFICATION] Revenue: PASS\n"
+        result = auditor_instance._parse_json_output(output)
+        assert result is None
+
+    def test_invalid_json_returns_none(self, auditor_instance):
+        """JSON invalide apres le marqueur retourne None (fallback)."""
+        output = "__AUDIT_JSON__\n{invalid json here"
+        result = auditor_instance._parse_json_output(output)
+        assert result is None
+
+    def test_fail_without_ecart(self, auditor_instance):
+        """Un FAIL sans ecart (null) produit une description sans tiret."""
+        output = _make_json_output(verifications=[
+            {"ligne": "Test", "calcul": "x", "attendu": 10,
+             "affiche": 20, "statut": "FAIL", "ecart": None},
+        ])
+        result = auditor_instance._parse_json_output(output)
+        assert len(result) == 1
+        assert "—" not in result[0]["description"]
+
+
+# ══════════════════════════════════════════════
+# CLASSE 2 : Test _parse_errors() (fallback texte)
 # ══════════════════════════════════════════════
 
 class TestParseErrors:
@@ -126,6 +234,25 @@ class TestParseErrors:
         errors = auditor_instance._parse_errors(fail_line)
         assert len(errors) == 1
         assert errors[0]["description"] == expected_description
+
+    def test_json_path_used_when_marker_present(self, auditor_instance):
+        """_parse_errors utilise le chemin JSON quand __AUDIT_JSON__ est present."""
+        output = _make_json_output(verifications=[
+            {"ligne": "Revenue", "calcul": "x", "attendu": 100,
+             "affiche": 200, "statut": "FAIL", "ecart": "Ecart de 100"},
+        ])
+        errors = auditor_instance._parse_errors(output)
+        assert len(errors) == 1
+        assert errors[0]["type"] == "calculation_error"
+        # La description vient du JSON, pas du texte
+        assert "Revenue" in errors[0]["description"]
+
+    def test_traceback_short_circuits_before_json(self, auditor_instance):
+        """Un Traceback est detecte AVANT de tenter le parsing JSON."""
+        output = "Traceback (most recent call last):\n__AUDIT_JSON__\n{}"
+        errors = auditor_instance._parse_errors(output)
+        assert len(errors) == 1
+        assert errors[0]["type"] == "code_execution_error"
 
 
 # ══════════════════════════════════════════════
@@ -259,7 +386,7 @@ class TestAuditTable:
 
         mock_client.models.generate_content.assert_called_once()
         call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs["model"] == "gemini-2.5-flash"
+        assert call_kwargs.kwargs["model"] == "gemini-3-flash-preview"
 
     def test_table_markdown_in_prompt(
         self, mock_auditor, pl_correct_md, mock_gemini_response_correct

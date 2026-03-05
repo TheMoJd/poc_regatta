@@ -37,7 +37,7 @@ def main():
     # Configuration
     input_dir = Path(__file__).parent.parent / "input"
     output_dir = Path(__file__).parent.parent / "output"
-    pdf_filename = "Slides de tests.pdf"
+    pdf_filename = "Slides1.pdf"
     pdf_path = input_dir / pdf_filename
 
     # Check if PDF exists
