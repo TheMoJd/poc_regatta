@@ -29,6 +29,7 @@ Analyser une page de document financier (texte narratif + tableaux) et vérifier
 - Détecter les incohérences de terminologie (ex: "EBITDA" à un endroit et "Résultat brut" à un autre pour désigner la même chose)
 - NE PAS signaler les abréviations financières standard (D&A, EBIT, COGS, etc.)
 - NE PAS signaler les noms propres ou noms de projets
+- **NE PAS suggérer de correction** — signaler uniquement l'extrait fautif, sans indiquer comment le corriger
 
 ## Format de sortie
 Réponds UNIQUEMENT en JSON valide, sans texte avant ou après. Structure :
@@ -57,7 +58,6 @@ Réponds UNIQUEMENT en JSON valide, sans texte avant ou après. Structure :
   "orthographe": [
     {
       "extrait": "les vertures des restaurant",
-      "correction": "les ouvertures des restaurants",
       "type": "faute"
     }
   ]
@@ -69,6 +69,7 @@ Réponds UNIQUEMENT en JSON valide, sans texte avant ou après. Structure :
 2. Si aucun chiffre n'est cité dans le texte, retourne `{"coherence": [], "orthographe": [...]}`
 3. Si aucune faute d'orthographe, retourne `{"coherence": [...], "orthographe": []}`
 4. N'invente PAS de correspondances — si tu n'es pas sûr, utilise le statut "INFO"
+5. Pour les fautes d'orthographe : indiquer uniquement l'extrait fautif et le type — **ne jamais inclure de champ "correction"**
 """
 
 SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE = """Voici une page complète d'un document financier (texte narratif + tableaux). Analyse la cohérence entre le texte et les tableaux, et détecte les fautes d'orthographe.

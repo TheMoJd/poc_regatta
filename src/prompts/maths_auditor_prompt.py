@@ -32,7 +32,26 @@ Analyser les tableaux financiers (P&L, Bilans, etc.) extraits en Markdown et **g
 - **Unités différentes** : normaliser avant de comparer (1 150k€ et 1,2M€ = PASS car 1 150k = 1,15M ≈ 1,2M affiché en 1 décimale)
 - **Cellule vide** : IGNORER dans cette version POC — ne pas tenter de vérification
 
-### Pourcentages et variations
+### Tolérance sur les calculs (règle d'arrondi comptable)
+Les tableaux affichent des valeurs arrondies calculées sur des chiffres exacts non visibles. Un écart de 1 sur le dernier chiffre affiché EST TOLÉRÉ dans les calculs :
+- attendu 102, affiché 101 → **PASS** (écart de 1, toléré)
+- attendu 105, affiché 101 → **FAIL** (écart de 4, non toléré)
+En code Python : `ok = abs(attendu - affiche) <= 1`
+
+### Variations (lignes dont le nom contient "Variation", "Var.", "Evol.", "Evolution", "vs")
+Les variations sont calculées comme `(valeur_arrivée - valeur_départ) / valeur_départ`. Le signe peut être inversé selon la convention du tableau. **Comparer les valeurs absolues** :
+- attendu -271, affiché 271 → **PASS** (même valeur absolue)
+- attendu -270, affiché 271 → **PASS** (valeur absolue + tolérance de 1 : |270 - 271| ≤ 1)
+- attendu -260, affiché 271 → **FAIL** (écart de 11, non toléré)
+En code Python pour les variations : `ok = abs(abs(attendu) - abs(affiche)) <= 1`
+
+### Variations en pourcentage
+Les variations en % souffrent d'un effet d'amplification : une petite erreur d'arrondi sur les chiffres de base peut produire un grand écart en pourcentage. **Ne pas classer en FAIL** — mettre en `info` avec la raison "variation en % à vérifier manuellement (arrondis en cascade)" :
+- Variation IS 21-20 : attendu 0%, affiché 103% → `info` (pas FAIL)
+- Variation stock 21-20 : attendu 1750%, affiché -2205% → `info` (pas FAIL)
+Détection : si la ligne contient "%" dans ses valeurs ET que le nom contient "Variation"/"Var."/"vs", l'ajouter à `info` plutôt qu'à `verifications`.
+
+### Pourcentages de marge (non-variations)
 - **Arrondi à l'entier** : 33,33% affiché "33%" = PASS (arrondi entier acceptable)
 - **Direction d'arrondi** : appliquer l'arrondi arithmétique standard (≥ 0,5 → supérieur) :
   - 33,5% affiché "34%" = PASS ✓
@@ -74,16 +93,36 @@ Ton code Python doit :
 verifications = []
 info = []
 
-# Vérification 1
+# Vérification d'un sous-total (tolérance de 1)
 calcul = 100 + 200 + 150
-affiche = 450
+affiche = 449  # écart de 1 → PASS
+ok = abs(calcul - affiche) <= 1
 verifications.append({
     "ligne": "Total Revenus 2024",
     "calcul": "100 + 200 + 150",
     "attendu": calcul,
     "affiche": affiche,
-    "statut": "PASS" if calcul == affiche else "FAIL",
-    "ecart": None if calcul == affiche else f"Écart de {abs(calcul - affiche)}"
+    "statut": "PASS" if ok else "FAIL",
+    "ecart": None if ok else f"Écart de {abs(calcul - affiche)}"
+})
+
+# Vérification d'une variation (tolérance signe + 1)
+attendu_var = -271.0
+affiche_var = 271.0  # signe inversé → PASS
+ok_var = abs(abs(attendu_var) - abs(affiche_var)) <= 1
+verifications.append({
+    "ligne": "Variation EBIT 21-20",
+    "calcul": "(EBIT_21 - EBIT_20) / abs(EBIT_20)",
+    "attendu": attendu_var,
+    "affiche": affiche_var,
+    "statut": "PASS" if ok_var else "FAIL",
+    "ecart": None if ok_var else f"Écart absolu de {abs(abs(attendu_var) - abs(affiche_var))}"
+})
+
+# Variation en % (mettre en info, pas en verifications)
+info.append({
+    "ligne": "Variation IS 21-20",
+    "raison": "variation en % à vérifier manuellement (arrondis en cascade)"
 })
 
 # Valeur n.a.
