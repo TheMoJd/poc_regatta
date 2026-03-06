@@ -4,9 +4,12 @@ Utilise Gemini 3 Pro avec Code Execution pour générer et exécuter du code Pyt
 """
 
 import json
+import logging
 import os
 from dataclasses import dataclass
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 from google import genai
 from google.genai.types import (
@@ -50,62 +53,72 @@ class MathsAuditor:
             raise ValueError("GEMINI_API_KEY non trouvée dans l'environnement")
 
         self.client = genai.Client(api_key=self.api_key)
-        self.model_id = "gemini-3-flash-preview"  # Modèle compatible avec code execution
+        self.model_id = "gemini-2.5-pro"  # Modèle production, meilleur raisonnement pour l'audit financier complexe
 
         # Configuration du tool Code Execution
         self.code_execution_tool = Tool(code_execution=ToolCodeExecution())
 
-    def audit_table(self, table_markdown: str, table_id: str = "table_1") -> MathsAuditResult:
+    def audit_table(
+        self, table_markdown: str, table_id: str = "table_1", max_retries: int = 2
+    ) -> MathsAuditResult:
         """
         Audite un tableau financier en générant et exécutant du code Python.
 
         Args:
             table_markdown: Le tableau au format Markdown
             table_id: Identifiant du tableau pour le tracking
+            max_retries: Nombre de retries en cas de crash sandbox (défaut: 2)
 
         Returns:
             MathsAuditResult avec le code généré, résultats et erreurs trouvées
         """
-        # Construire le prompt utilisateur (données uniquement)
         user_prompt = MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
             table_markdown=table_markdown
         )
 
-        # Appel API avec system_instruction séparé du contenu utilisateur
-        response = self.client.models.generate_content(
-            model=self.model_id,
-            contents=user_prompt,
-            config=GenerateContentConfig(
-                system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
-                tools=[self.code_execution_tool],
-                temperature=0,  # Déterministe pour les calculs
-            ),
-        )
+        for attempt in range(1 + max_retries):
+            if attempt > 0:
+                logger.warning("🔄 Retry %d/%d pour %s", attempt, max_retries, table_id)
 
-        # Extraire le code exécuté, les résultats et le texte depuis les parts
-        # On parcourt les parts manuellement au lieu d'appeler response.text
-        # pour éviter le warning SDK "non-text parts in the response".
-        executable_code = None
-        execution_result = None
-        text_parts = []
+            response = self.client.models.generate_content(
+                model=self.model_id,
+                contents=user_prompt,
+                config=GenerateContentConfig(
+                    system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
+                    tools=[self.code_execution_tool],
+                    temperature=0,
+                ),
+            )
 
-        if hasattr(response, 'candidates') and response.candidates:
-            for candidate in response.candidates:
-                if hasattr(candidate, 'content') and candidate.content:
-                    for part in candidate.content.parts:
-                        if hasattr(part, 'text') and part.text:
-                            text_parts.append(part.text)
-                        if hasattr(part, 'executable_code') and part.executable_code:
-                            executable_code = part.executable_code.code
-                        if hasattr(part, 'code_execution_result') and part.code_execution_result:
-                            execution_result = part.code_execution_result.output
+            executable_code = None
+            execution_result = None
+            text_parts = []
 
-        raw_text = "\n".join(text_parts)
+            if hasattr(response, 'candidates') and response.candidates:
+                for candidate in response.candidates:
+                    if hasattr(candidate, 'content') and candidate.content:
+                        for part in (candidate.content.parts or []):
+                            if hasattr(part, 'text') and part.text:
+                                text_parts.append(part.text)
+                            if hasattr(part, 'executable_code') and part.executable_code:
+                                executable_code = part.executable_code.code
+                            if hasattr(part, 'code_execution_result') and part.code_execution_result:
+                                execution_result = part.code_execution_result.output
 
-        # Parser les erreurs depuis le résultat d'exécution OU le texte brut
-        errors_found = self._parse_errors(execution_result or raw_text)
+            raw_text = "\n".join(text_parts)
+            errors_found = self._parse_errors(execution_result)
 
-        # Générer le résumé
+            # Si pas de crash sandbox, on retourne le résultat
+            is_crash = any(e.get("type") == "code_execution_error" for e in errors_found)
+            if not is_crash:
+                break
+
+            # Crash détecté : on retente sauf si c'est le dernier essai
+            if attempt < max_retries:
+                logger.warning("💥 Crash sandbox sur %s, nouvelle tentative...", table_id)
+            else:
+                logger.error("💥 Crash sandbox sur %s après %d tentatives, abandon.", table_id, max_retries + 1)
+
         summary = self._generate_summary(raw_text, errors_found)
 
         return MathsAuditResult(
@@ -136,6 +149,7 @@ class MathsAuditor:
 
         # Détecter les crashs du code généré par Gemini
         if 'Traceback' in execution_result:
+            logger.error("💥 Crash sandbox Gemini :\n%s", execution_result)
             errors.append({
                 "type": "code_execution_error",
                 "description": "Le code de vérification a crashé pendant l'exécution",

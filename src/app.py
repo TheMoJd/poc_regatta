@@ -5,11 +5,14 @@ Phase 1 : Extraction OCR via Mistral API
 Phase 2 : Audit via MathsAuditor + SemanticAuditor (Gemini)
 """
 
+import logging
 import streamlit as st
 import sys
 import os
 import time
 from pathlib import Path
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
 # Add project root to path for src.* imports
 sys.path.insert(0, str(Path(__file__).parent.parent))

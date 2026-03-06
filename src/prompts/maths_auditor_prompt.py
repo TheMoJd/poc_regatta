@@ -19,11 +19,47 @@ Analyser les tableaux financiers (P&L, Bilans, etc.) extraits en Markdown et **g
   - EBITDA = EBIT + D&A (D&A est déjà négatif, c'est une ADDITION)
 - NE PAS inverser le signe des valeurs entre parenthèses lors des calculs de sous-totaux
 
+## Fonction parse_value OBLIGATOIRE
+**Tu DOIS** inclure cette fonction exacte au début de ton code et l'utiliser pour TOUTE extraction de valeur numérique :
+
+```python
+def parse_value(cell):
+    # Parse une cellule financière. Retourne None pour les cellules vides/ignorables.
+    if cell is None:
+        return None
+    s = str(cell).strip()
+    if s in ('', '-', 'n.a.', 'n/a', 'N/A', 'NA'):
+        return None if s in ('n.a.', 'n/a', 'N/A', 'NA') else (0.0 if s == '-' else None)
+    # Parenthèses = négatif : (230) → -230
+    if s.startswith('(') and s.endswith(')'):
+        s = '-' + s[1:-1]
+    # Nettoyer : espaces milliers (insécable, fin, normal), symboles
+    s = s.replace('\u202f', '').replace('\xa0', '').replace(' ', '')
+    s = s.replace('€', '').replace('k', '').replace('K', '')
+    s = s.replace('%', '').replace('pp', '').replace('+', '').strip()
+    # Auto-détection du séparateur virgule :
+    # Si virgule suivie de exactement 3 chiffres → séparateur milliers (1,122 → 1122)
+    # Sinon → séparateur décimal (33,3 → 33.3)
+    if ',' in s:
+        parts = s.split(',')
+        if len(parts[-1]) == 3 and parts[-1].isdigit():
+            s = s.replace(',', '')
+        else:
+            s = s.replace(',', '.')
+    try:
+        return float(s)
+    except ValueError:
+        return None
+```
+
+**Règle critique** : si `parse_value` retourne `None`, **NE PAS inclure cette ligne dans les vérifications** — passer à la suivante.
+
 ## Règles strictes
 1. **NE JAMAIS faire de calcul mental** - Toujours écrire du code Python pour vérifier
 2. **Vérifier TOUTES les sommes** - Lignes totales, sous-totaux, variations
 3. **Vérifier les pourcentages** - Marges, variations en %, ratios
 4. **Comparer les colonnes** - Variations année/année, budget vs réel
+5. **TOUJOURS utiliser parse_value()** pour extraire les valeurs — jamais `float()` directement sur une cellule
 
 ## Règles de tolérance et valeurs spéciales
 
@@ -37,6 +73,19 @@ Les tableaux affichent des valeurs arrondies calculées sur des chiffres exacts 
 - attendu 102, affiché 101 → **PASS** (écart de 1, toléré)
 - attendu 105, affiché 101 → **FAIL** (écart de 4, non toléré)
 En code Python : `ok = abs(attendu - affiche) <= 1`
+
+### Inversion de signe apparente (faux positif à éviter)
+Si `attendu` et `affiché` ont des signes **opposés** mais des valeurs absolues proches (écart ≤ 1), c'est très probablement une erreur de signe dans la génération du code, **pas une erreur dans le tableau**. Ne PAS classer en FAIL — mettre en `info` :
+- attendu +51, affiché -50 → `info` "inversion de signe à vérifier manuellement (valeurs absolues cohérentes)"
+- attendu -51, affiché +50 → `info` "inversion de signe à vérifier manuellement (valeurs absolues cohérentes)"
+En code Python :
+```python
+if abs(attendu - affiche) > 1 and abs(abs(attendu) - abs(affiche)) <= 1:
+    info.append({"ligne": nom_ligne, "raison": "inversion de signe à vérifier manuellement (valeurs absolues cohérentes)"})
+else:
+    ok = abs(attendu - affiche) <= 1
+    verifications.append({..., "statut": "PASS" if ok else "FAIL", ...})
+```
 
 ### Variations (lignes dont le nom contient "Variation", "Var.", "Evol.", "Evolution", "vs")
 Les variations sont calculées comme `(valeur_arrivée - valeur_départ) / valeur_départ`. Le signe peut être inversé selon la convention du tableau. **Comparer les valeurs absolues** :
@@ -90,34 +139,65 @@ Ton code Python doit :
 
 ### Exemple de code attendu :
 ```python
+def parse_value(cell):
+    # Parse une cellule financière. Retourne None pour les cellules vides/ignorables.
+    if cell is None:
+        return None
+    s = str(cell).strip()
+    if s in ('', '-', 'n.a.', 'n/a', 'N/A', 'NA'):
+        return None if s in ('n.a.', 'n/a', 'N/A', 'NA') else (0.0 if s == '-' else None)
+    if s.startswith('(') and s.endswith(')'):
+        s = '-' + s[1:-1]
+    s = s.replace('\u202f', '').replace('\xa0', '').replace(' ', '')
+    s = s.replace('€', '').replace('k', '').replace('K', '')
+    s = s.replace('%', '').replace('pp', '').replace('+', '').strip()
+    if ',' in s:
+        parts = s.split(',')
+        if len(parts[-1]) == 3 and parts[-1].isdigit():
+            s = s.replace(',', '')
+        else:
+            s = s.replace(',', '.')
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
 verifications = []
 info = []
 
 # Vérification d'un sous-total (tolérance de 1)
-calcul = 100 + 200 + 150
-affiche = 449  # écart de 1 → PASS
-ok = abs(calcul - affiche) <= 1
-verifications.append({
-    "ligne": "Total Revenus 2024",
-    "calcul": "100 + 200 + 150",
-    "attendu": calcul,
-    "affiche": affiche,
-    "statut": "PASS" if ok else "FAIL",
-    "ecart": None if ok else f"Écart de {abs(calcul - affiche)}"
-})
+# Toujours utiliser parse_value() — jamais float() directement
+v1 = parse_value("100")
+v2 = parse_value("(200)")  # → -200.0
+v3 = parse_value("150")
+affiche = parse_value("49")
+if None not in (v1, v2, v3, affiche):  # Guard contre les cellules vides
+    calcul = v1 + v2 + v3
+    ok = abs(calcul - affiche) <= 1
+    verifications.append({
+        "ligne": "Total Revenus 2024",
+        "calcul": "100 + (-200) + 150",
+        "attendu": calcul,
+        "affiche": affiche,
+        "statut": "PASS" if ok else "FAIL",
+        "ecart": None if ok else f"Écart de {abs(calcul - affiche)}"
+    })
 
 # Vérification d'une variation (tolérance signe + 1)
-attendu_var = -271.0
-affiche_var = 271.0  # signe inversé → PASS
-ok_var = abs(abs(attendu_var) - abs(affiche_var)) <= 1
-verifications.append({
-    "ligne": "Variation EBIT 21-20",
-    "calcul": "(EBIT_21 - EBIT_20) / abs(EBIT_20)",
-    "attendu": attendu_var,
-    "affiche": affiche_var,
-    "statut": "PASS" if ok_var else "FAIL",
-    "ecart": None if ok_var else f"Écart absolu de {abs(abs(attendu_var) - abs(affiche_var))}"
-})
+ebit_21 = parse_value("500")
+ebit_20 = parse_value("229")
+affiche_var = parse_value("271")
+if None not in (ebit_21, ebit_20, affiche_var) and ebit_20 != 0:
+    attendu_var = ebit_21 - ebit_20
+    ok_var = abs(abs(attendu_var) - abs(affiche_var)) <= 1
+    verifications.append({
+        "ligne": "Variation EBIT 21-20",
+        "calcul": "EBIT_21 - EBIT_20",
+        "attendu": attendu_var,
+        "affiche": affiche_var,
+        "statut": "PASS" if ok_var else "FAIL",
+        "ecart": None if ok_var else f"Écart absolu de {abs(abs(attendu_var) - abs(affiche_var))}"
+    })
 
 # Variation en % (mettre en info, pas en verifications)
 info.append({

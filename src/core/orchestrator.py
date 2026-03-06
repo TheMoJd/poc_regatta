@@ -7,6 +7,7 @@ avec parallélisation des appels API via ThreadPoolExecutor.
 
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
@@ -127,9 +128,11 @@ class AuditOrchestrator:
         Returns:
             AuditReport avec les résultats de l'audit
         """
+        t0 = time.perf_counter()
         extraction = self.ocr_client.extract_from_bytes(
             file_bytes, filename, preprocess=self.preprocess_ocr
         )
+        logger.info("⏱ OCR terminé en %.1fs", time.perf_counter() - t0)
         doc_id = Path(filename).stem
         return self._run_pipeline(extraction, doc_id)
 
@@ -172,6 +175,7 @@ class AuditOrchestrator:
             AuditReport compilé
         """
         self._error_counter = 0
+        t_pipeline_start = time.perf_counter()
 
         # Extraction échouée → tout le document est UNREADABLE
         if extraction["status"] == "error":
@@ -238,14 +242,18 @@ class AuditOrchestrator:
                 if page_callback:
                     page_callback(completed, total)
 
-        return self._compile_report(doc_id, page_results)
+        report = self._compile_report(doc_id, page_results)
+        logger.info("⏱ Pipeline Gemini terminé en %.1fs", time.perf_counter() - t_pipeline_start)
+        return report
 
     # ── Tâches unitaires (exécutées dans les threads) ──
 
     def _audit_single_table(self, table_md: str, table_id: str) -> List[Anomaly]:
         """Audite une table (maths). Appelée dans un thread du pool."""
         try:
+            t0 = time.perf_counter()
             result = self.maths_auditor.audit_table(table_md, table_id)
+            logger.info("⏱ Maths [%s] terminé en %.1fs", table_id, time.perf_counter() - t0)
             return self._convert_maths_errors(result)
         except Exception as e:
             logger.error("Erreur audit table %s: %s", table_id, e)
@@ -262,9 +270,11 @@ class AuditOrchestrator:
     ) -> List[Anomaly]:
         """Audite une page (sémantique). Appelée dans un thread du pool."""
         try:
+            t0 = time.perf_counter()
             sem_result = self.semantic_auditor.audit_page(
                 full_page_md, page_id=f"page{page_num}"
             )
+            logger.info("⏱ Semantic [page%s] terminé en %.1fs", page_num, time.perf_counter() - t0)
             return self._convert_semantic_findings(sem_result)
         except Exception as e:
             logger.error("Erreur audit sémantique page %s: %s", page_num, e)

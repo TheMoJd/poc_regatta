@@ -386,7 +386,7 @@ class TestAuditTable:
 
         mock_client.models.generate_content.assert_called_once()
         call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs["model"] == "gemini-3-flash-preview"
+        assert call_kwargs.kwargs["model"] == "gemini-2.5-flash"
 
     def test_table_markdown_in_prompt(
         self, mock_auditor, pl_correct_md, mock_gemini_response_correct
