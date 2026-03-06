@@ -2,26 +2,26 @@
 
 Ce projet est un Proof of Concept (POC) visant à automatiser l'audit de slides financières (P&L, Bilans) avec une fiabilité comptable (< 3% de faux positifs).
 
-Il repose sur l'architecture **MAKER** (Massively Decomposed Agentic Processes) et une approche hybride : **Mistral OCR** pour la lecture, **Gemini 3 Pro** pour l'analyse.
+Il repose sur l'architecture **MAKER** (Massively Decomposed Agentic Processes) et une approche hybride : **Mistral OCR** pour la lecture, **Gemini** (`gemini-3-flash-preview`) pour l'analyse.
 
 ---
 
 ## 🏗️ Architecture Technique
 
-Le système suit un pipeline séquentiel strict pour éviter les hallucinations :
+Le système suit un pipeline **parallèle** pour maximiser la vitesse d'audit :
 
 1.  **Input :** PDF Financier (Slides).
 2.  **Layer 1 - Extraction (Les Yeux) :**
     * API **Mistral OCR** : Conversion du PDF en Markdown structuré (préservation parfaite des tableaux).
     * *Pourquoi ?* Taux de précision >96% sur les tableaux vs ~90% pour les modèles vision classiques.
-3.  **Layer 2 - Orchestration :**
-    * Script Python : Découpage du Markdown, routing des données.
+3.  **Layer 2 - Orchestration (ThreadPoolExecutor) :**
+    * Python : Découpage du Markdown, soumission parallèle de tous les appels Gemini (max 10 workers simultanés).
 4.  **Layer 3 - Micro-Agents (Le Cerveau) :**
-    * Utilisation de **Gemini 3 Pro** via des prompts spécialisés.
-    * **Agent Maths :** Génère du code Python pour vérifier les sommes (déterministe).
-    * **Agent Sémantique :** Vérifie la cohérence Texte vs Chiffre.
-    * **Agent Cross-Check :** Vérifie la cohérence des KPIs inter-pages (Stateful).
-5.  **Output :** Rapport d'audit textuel (JSON/Markdown) affiché dans une Web App Streamlit.
+    * Utilisation de **`gemini-3-flash-preview`** via des prompts spécialisés.
+    * **Agent Maths :** Génère du code Python pour vérifier les sommes (déterministe) — sortie JSON structurée.
+    * **Agent Sémantique :** Vérifie la cohérence Texte vs Chiffre + orthographe.
+    * **Agent Cross-Check :** Vérifie la cohérence des KPIs inter-pages (Stateful) — *à venir*.
+5.  **Output :** Rapport d'audit affiché dans une Web App Streamlit.
 
 ---
 
@@ -34,24 +34,27 @@ financial-audit-poc/
 ├── scripts/
 │   └── manual_audit.py     # Test manuel end-to-end avec vraie API
 ├── src/
-│   ├── app.py              # Frontend Streamlit (Phase 2)
-│   ├── main.py             # Point d'entrée CLI (Phase 1)
+│   ├── app.py              # Frontend Streamlit
+│   ├── main.py             # Point d'entrée CLI
 │   ├── core/
-│   │   ├── orchestrator.py # Pipeline PDF → OCR → Agents → Rapport
+│   │   ├── orchestrator.py # Pipeline PDF → OCR → Agents parallèles → Rapport
 │   │   └── utils.py        # Parsing des tableaux Mistral OCR
 │   ├── extractors/
 │   │   └── mistral_client.py # Client API Mistral OCR
 │   ├── prompts/
-│   │   └── maths_auditor_prompt.py # Prompts Gemini
+│   │   ├── maths_auditor_prompt.py   # Prompt Gemini — vérification arithmétique
+│   │   └── semantic_auditor_prompt.py # Prompt Gemini — cohérence texte/chiffres
 │   └── agents/             # Les Micro-Agents Gemini
-│       ├── maths_auditor.py          # ✅ Implémenté
-│       ├── semantic_auditor.py       # 🔜 À venir
-│       ├── cross_checker.py          # 🔜 À venir
-│       └── meta_judge.py             # 🔜 À venir
+│       ├── maths_auditor.py    # ✅ Implémenté (Code Execution + JSON structuré)
+│       ├── semantic_auditor.py # ✅ Implémenté (cohérence + orthographe)
+│       ├── cross_checker.py    # 🔜 À venir
+│       └── meta_judge.py       # 🔜 À venir
 ├── tests/
-│   ├── fixtures/           # Tableaux P&L de test (avec erreurs documentées)
-│   ├── conftest.py         # Fixtures pytest + mocks Gemini
-│   ├── test_maths_auditor.py             # Tests unitaires (mocks, rapides)
+│   ├── fixtures/           # Tableaux P&L et pages de test (avec erreurs documentées)
+│   ├── conftest.py         # Fixtures pytest
+│   ├── test_maths_auditor.py             # 43 tests unitaires MathsAuditor
+│   ├── test_semantic_auditor.py          # 24 tests unitaires SemanticAuditor
+│   ├── test_orchestrator.py              # 16 tests unitaires Orchestrator
 │   └── test_maths_auditor_integration.py # Tests d'intégration (vraie API)
 ├── .env                    # Clés API (Non versionné)
 ├── pytest.ini              # Configuration pytest
@@ -127,21 +130,21 @@ Les résultats seront sauvegardés dans `output/audit_results_[timestamp].md`
 
 ## Tests
 
-### Tests unitaires (mocks, ~2s)
+### Tests unitaires (mocks, ~3s)
 
 ```bash
-pytest tests/test_maths_auditor.py -v
+pytest tests/test_maths_auditor.py tests/test_semantic_auditor.py tests/test_orchestrator.py -v
 ```
 
-Aucun appel API — utilisez ces tests au quotidien pendant le développement.
+83 tests — aucun appel API. À utiliser au quotidien pendant le développement.
 
-### Tests d'intégration (vraie API Gemini, ~6 min)
+### Tests d'intégration (vraie API Gemini)
 
 ```bash
 pytest -m integration -v
 ```
 
-Appellent la vraie API Gemini sur 4 fixtures P&L avec des erreurs documentées. À lancer avant une release pour valider le comportement réel du modèle.
+Appellent la vraie API Gemini sur des fixtures P&L avec des erreurs documentées. À lancer avant une release pour valider le comportement réel du modèle.
 
 ---
 

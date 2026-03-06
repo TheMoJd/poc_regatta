@@ -1,7 +1,7 @@
 # 🏗️ CAHIER DES CHARGES : AUDIT FINANCIER AUTOMATISÉ (POC HYBRIDE)
 
-**Version :** 3.0 (Architecture MAKER - Mistral/Gemini)
-**Date :** 02/02/2026
+**Version :** 3.1 (Architecture MAKER - Mistral/Gemini — Parallèle)
+**Date :** 06/03/2026
 **Objectif :** Automatiser le contrôle qualité de slides financières (PDF) avec < 3% de faux positifs.
 
 ---
@@ -28,11 +28,11 @@ Le projet repose sur l'architecture **MAKER** (Massively Decomposed Agentic Proc
 * **Layer 1 - Extraction (Les Yeux) :** API **Mistral OCR**.
     * *Rôle :* Conversion haute fidélité du PDF en Markdown structuré.
     * *Pourquoi ?* Supériorité actuelle sur l'extraction des tableaux financiers complexes.
-* **Layer 2 - Raisonnement (Le Cerveau) :** API **Google Gemini 1.5 Pro**.
+* **Layer 2 - Raisonnement (Le Cerveau) :** API **Google Gemini** (`gemini-3-flash-preview`).
     * *Rôle :* Exécution des micro-agents de vérification.
-    * *Pourquoi ?* Fenêtre de contexte, rapidité et capacités de raisonnement logique.
-* **Layer 3 - Orchestration :** **Python** (Scripts séquentiels).
-    * *Rôle :* Glue code, gestion des appels API, parsing JSON.
+    * *Pourquoi ?* Fenêtre de contexte, rapidité et capacités de raisonnement logique + Code Execution pour l'audit mathématique déterministe.
+* **Layer 3 - Orchestration :** **Python** (Scripts parallèles — `ThreadPoolExecutor`, max 10 workers).
+    * *Rôle :* Glue code, soumission parallèle de tous les appels Gemini, parsing JSON structuré.
 * **Layer 4 - Interface (Validation) :** **Streamlit**.
     * *Rôle :* UI pour upload du PDF et validation humaine des erreurs détectées.
 
@@ -40,7 +40,7 @@ Le projet repose sur l'architecture **MAKER** (Massively Decomposed Agentic Proc
 
 ## 3. WORKFLOW DE DONNÉES (PIPELINE)
 
-Le traitement d'un fichier PDF suit ce pipeline séquentiel strict :
+Le traitement d'un fichier PDF suit ce pipeline **parallèle** :
 
 1.  **INGESTION :** Upload PDF -> Envoi à Mistral OCR API.
 2.  **STRUCTURATION :** Réception du Markdown -> Parsing Python pour séparer :
@@ -56,23 +56,20 @@ Le traitement d'un fichier PDF suit ce pipeline séquentiel strict :
 
 Chaque agent est une fonction stateless.
 
-### 🤖 Agent A : "Maths Auditor"
-* **Rôle :** Vérificateur arithmétique pur.
+### 🤖 Agent A : "Maths Auditor" ✅ Implémenté
+* **Rôle :** Vérificateur arithmétique pur via génération de code Python (Gemini Code Execution).
 * **Input :** Un tableau au format Markdown.
-* **Instruction Système :**
-    > "Tu es un auditeur financier expert. Ta tâche est de vérifier la cohérence mathématique de ce tableau.
-    > 1. Identifie les relations (Sommes verticales, Opérations horizontales, Ratios).
-    > 2. **NE CALCULE PAS DE TÊTE.** Génère un script Python qui parse les valeurs et fait les `assert`.
-    > 3. Si une assertion échoue (écart > 1 unité), signale une `MATH_ERROR` avec la valeur calculée vs affichée."
-* **Output attendu :** Liste d'erreurs JSON.
+* **Output :** JSON structuré (`__AUDIT_JSON__` marker) avec listes `verifications` et `info`.
+* **Règles métier validées par le client :**
+  * Écart ≤ 1 sur le dernier chiffre affiché → PASS (arrondi comptable sur chiffres exacts)
+  * Lignes "Variation" : comparer les valeurs absolues (signe inversible selon convention)
+  * Variations en % → toujours `info` (jamais FAIL — effet d'amplification des arrondis)
+  * `"-"` = 0, cellule vide = ignorer, `"n.a."` = info à vérifier manuellement
 
-### 🤖 Agent B : "Semantic Auditor"
-* **Rôle :** Vérificateur de cohérence Texte/Donnée.
-* **Input :** Texte narratif + Tableau associé (Markdown).
-* **Instruction Système :**
-    > "Extrais toutes les affirmations chiffrées du texte (ex: 'EBITDA de 136k€').
-    > Cherche la valeur correspondante dans le tableau.
-    > Compare-les. Si discordance (hors arrondis), signale une `SEMANTIC_ERROR`."
+### 🤖 Agent B : "Semantic Auditor" ✅ Implémenté
+* **Rôle :** Vérificateur de cohérence Texte/Chiffres + orthographe.
+* **Input :** Page complète (texte narratif + tableaux) au format Markdown.
+* **Output :** JSON avec `coherence` (PASS/FAIL/INFO) et `orthographe` (extrait + type, sans suggestion de correction).
 
 ### 🤖 Agent C : "Cross-Check Auditor"
 * **Rôle :** Gardien de la cohérence inter-slides.

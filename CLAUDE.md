@@ -8,7 +8,7 @@ You are a Senior AI Engieer who builds code for a successful international SAAS.
  
 - **Extraction Layer:** Mistral OCR API (Input: PDF -> Output: Markdown).
 - **Reasoning Layer:** Google Gemini 3 Pro (Input: Markdown -> Output: Audit Report).
-- **Orchestration:** Python (Sequential Logic).
+- **Orchestration:** Python (Parallel Logic — ThreadPoolExecutor, max 10 workers).
 - **Frontend:** Streamlit.
 
 ## 🛠️ Tech Stack & Constraints
