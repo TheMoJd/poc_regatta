@@ -149,7 +149,7 @@ if "extraction_result" in st.session_state:
         st.header("🔍 Audit automatisé")
 
         if st.button(
-            "🔍 Lancer l'audit (Maths + Sémantique)",
+            "🔍 Lancer l'audit (Maths + Sémantique + Cross-slide)",
             type="primary",
             use_container_width=True,
         ):
@@ -167,7 +167,7 @@ if "extraction_result" in st.session_state:
                         text=f"Audit en cours — page {current}/{total}",
                     )
                     status_text.info(
-                        f"Page {current}/{total} — MathsAuditor + SemanticAuditor..."
+                        f"Page {current}/{total} — MathsAuditor + SemanticAuditor + CrossSlide..."
                     )
 
                 t0 = time.time()
@@ -200,7 +200,7 @@ if "extraction_result" in st.session_state:
 
             # Summary metrics
             summary = report.summary
-            col1, col2, col3, col4 = st.columns(4)
+            col1, col2, col3, col4, col5 = st.columns(5)
             with col1:
                 st.metric("Pages auditées", summary.get("total_pages", 0))
             with col2:
@@ -209,6 +209,8 @@ if "extraction_result" in st.session_state:
                 st.metric("Pages FLAGGED", summary.get("pages_flagged", 0))
             with col4:
                 st.metric("Pages CLEAN", summary.get("pages_clean", 0))
+            with col5:
+                st.metric("Cross-slide", summary.get("cross_slide_anomalies", 0))
 
             # Global status
             total_anomalies = summary.get("total_anomalies", 0)
@@ -248,6 +250,22 @@ if "extraction_result" in st.session_state:
                                 f"{anomaly.description}"
                             )
 
+            # Cross-slide anomalies
+            if hasattr(report, 'cross_slide_anomalies') and report.cross_slide_anomalies:
+                st.divider()
+                st.subheader("🔗 Cohérence inter-pages")
+                for anomaly in report.cross_slide_anomalies:
+                    severity = anomaly.severity
+                    color = {
+                        "CRITICAL": "red",
+                        "HIGH": "orange",
+                        "LOW_CONFIDENCE": "blue",
+                        "UNREADABLE": "gray",
+                    }.get(severity, "orange")
+                    st.markdown(
+                        f"**:{color}[CROSS-REF]** · {anomaly.description}"
+                    )
+
             # JSON download
             st.divider()
             import json
@@ -274,5 +292,6 @@ else:
         - Extraction OCR : Mistral API ✅
         - Audit mathématique : Gemini Pro (code execution) ✅
         - Audit sémantique : Gemini Flash Lite (texte↔tableau + orthographe) ✅
-        - Orchestration : Python séquentiel ✅
+        - Audit cross-slide : Gemini Pro (cohérence inter-pages) ✅
+        - Orchestration : Python parallèle (ThreadPoolExecutor) ✅
         """)

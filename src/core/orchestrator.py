@@ -18,6 +18,7 @@ from src.core.utils import extract_table_markdown
 from src.extractors.mistral_client import MistralOCRClient
 from src.agents.maths_auditor import MathsAuditor, MathsAuditResult
 from src.agents.semantic_auditor import SemanticAuditor, SemanticAuditResult
+from src.agents.cross_checker import CrossSlideAuditor, CrossSlideAuditResult
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ class AuditReport:
     document_id: str
     audit_date: str
     pages: List[PageAuditResult] = field(default_factory=list)
+    cross_slide_anomalies: List[Anomaly] = field(default_factory=list)
     summary: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -67,6 +69,7 @@ class AuditReport:
             "document_id": self.document_id,
             "audit_date": self.audit_date,
             "pages": [p.to_dict() for p in self.pages],
+            "cross_slide_anomalies": [a.to_dict() for a in self.cross_slide_anomalies],
             "summary": self.summary,
         }
 
@@ -94,6 +97,7 @@ class AuditOrchestrator:
         self.ocr_client = MistralOCRClient(api_key=mistral_api_key)
         self.maths_auditor = MathsAuditor(api_key=gemini_api_key)
         self.semantic_auditor = SemanticAuditor(api_key=gemini_api_key)
+        self.cross_slide_auditor = CrossSlideAuditor(api_key=gemini_api_key)
         self.preprocess_ocr = preprocess_ocr
         self._error_counter = 0
         self._error_lock = threading.Lock()
@@ -216,6 +220,15 @@ class AuditOrchestrator:
                     )
                     page_tasks[page_num]["semantic"] = future
 
+            # Cross-slide : un seul appel sur tout le document, en parallèle
+            full_document_md = "\n\n---\n\n".join(
+                f"## Page {p['page_number']}\n\n{self._build_full_page_md(p)}"
+                for p in pages
+            )
+            cross_slide_future = executor.submit(
+                self._audit_cross_slide, full_document_md, doc_id
+            )
+
             # ── Collecter les résultats page par page ─────────
             page_results = []
             completed = 0
@@ -242,7 +255,10 @@ class AuditOrchestrator:
                 if page_callback:
                     page_callback(completed, total)
 
-        report = self._compile_report(doc_id, page_results)
+            # Collecter les résultats cross-slide
+            cross_slide_anomalies = cross_slide_future.result()
+
+        report = self._compile_report(doc_id, page_results, cross_slide_anomalies)
         logger.info("⏱ Pipeline Gemini terminé en %.1fs", time.perf_counter() - t_pipeline_start)
         return report
 
@@ -285,6 +301,38 @@ class AuditOrchestrator:
                 description=f"Erreur audit sémantique: {e}",
                 context=f"page{page_num}",
             )]
+
+    def _audit_cross_slide(self, full_md: str, doc_id: str) -> List[Anomaly]:
+        """Audite la cohérence inter-pages. Appelée dans un thread du pool."""
+        try:
+            t0 = time.perf_counter()
+            result = self.cross_slide_auditor.audit_document(full_md, doc_id)
+            logger.info("⏱ Cross-slide [%s] terminé en %.1fs", doc_id, time.perf_counter() - t0)
+            return self._convert_cross_slide_findings(result)
+        except Exception as e:
+            logger.error("Erreur audit cross-slide %s: %s", doc_id, e)
+            return [Anomaly(
+                id=self._next_error_id(),
+                category="SYSTEM",
+                severity="UNREADABLE",
+                description=f"Erreur audit cross-slide: {e}",
+                context=doc_id,
+            )]
+
+    def _convert_cross_slide_findings(self, result: CrossSlideAuditResult) -> List[Anomaly]:
+        """Convertit les findings du CrossSlideAuditor vers le format Anomaly."""
+        anomalies = []
+        for finding in result.findings:
+            pages = finding.get("pages", [])
+            context = ",".join(f"page{p}" for p in pages) if pages else result.document_id
+            anomalies.append(Anomaly(
+                id=self._next_error_id(),
+                category="CROSS_REF",
+                severity="HIGH",
+                description=finding.get("description", "Incohérence inter-pages"),
+                context=context,
+            ))
+        return anomalies
 
     @staticmethod
     def _build_full_page_md(page_data: Dict[str, Any]) -> str:
@@ -342,10 +390,14 @@ class AuditOrchestrator:
     # ── Construction du rapport ───────────────────
 
     def _compile_report(
-        self, doc_id: str, page_results: List[PageAuditResult]
+        self,
+        doc_id: str,
+        page_results: List[PageAuditResult],
+        cross_slide_anomalies: Optional[List[Anomaly]] = None,
     ) -> AuditReport:
         """Assemble le rapport final avec un résumé."""
-        total_anomalies = sum(len(p.anomalies) for p in page_results)
+        cross_slide = cross_slide_anomalies or []
+        total_anomalies = sum(len(p.anomalies) for p in page_results) + len(cross_slide)
         pages_flagged = sum(1 for p in page_results if p.status == "FLAGGED")
         pages_clean = sum(1 for p in page_results if p.status == "CLEAN")
         pages_unreadable = sum(1 for p in page_results if p.status == "UNREADABLE")
@@ -354,12 +406,14 @@ class AuditOrchestrator:
             document_id=doc_id,
             audit_date=datetime.now().strftime("%Y-%m-%d"),
             pages=page_results,
+            cross_slide_anomalies=cross_slide,
             summary={
                 "total_pages": len(page_results),
                 "total_anomalies": total_anomalies,
                 "pages_flagged": pages_flagged,
                 "pages_clean": pages_clean,
                 "pages_unreadable": pages_unreadable,
+                "cross_slide_anomalies": len(cross_slide),
             },
         )
 
