@@ -187,6 +187,29 @@ class MathsAuditor:
         # Vérifications FAIL
         for v in data.get("verifications", []):
             if v.get("statut", "").upper() == "FAIL":
+                attendu = v.get("attendu")
+                affiche = v.get("affiche")
+
+                # Garde-fou : inversion de signe = faux positif probable
+                # Si signes opposés mais valeurs absolues proches (≤1),
+                # le modèle a probablement fait une erreur de signe dans son code.
+                if (
+                    isinstance(attendu, (int, float))
+                    and isinstance(affiche, (int, float))
+                    and attendu * affiche < 0  # signes opposés
+                    and abs(abs(attendu) - abs(affiche)) <= 1  # valeurs absolues proches
+                ):
+                    errors.append({
+                        "type": "manual_review_required",
+                        "description": (
+                            f"{v.get('ligne', '?')} : inversion de signe probable "
+                            f"(attendu {attendu}, affiché {affiche}, "
+                            f"valeurs absolues cohérentes)"
+                        ),
+                        "severity": "info",
+                    })
+                    continue
+
                 desc = (
                     f"{v.get('ligne', '?')} : attendu {v.get('attendu', '?')}, "
                     f"affiché {v.get('affiche', '?')}"
