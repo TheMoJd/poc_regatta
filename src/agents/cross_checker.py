@@ -7,6 +7,7 @@ Un seul appel API sur l'intégralité du markdown issu de l'OCR.
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -78,7 +79,7 @@ class CrossSlideAuditor:
         self.model_id = "gemini-2.5-pro"
 
     def audit_document(
-        self, full_markdown: str, document_id: str = "document"
+        self, full_markdown: str, document_id: str = "document", max_retries: int = 3
     ) -> CrossSlideAuditResult:
         """
         Audite la cohérence inter-pages d'un document complet.
@@ -86,6 +87,7 @@ class CrossSlideAuditor:
         Args:
             full_markdown: Markdown complet du document (toutes les pages)
             document_id: Identifiant du document pour le tracking
+            max_retries: Nombre de retries en cas d'erreur API
 
         Returns:
             CrossSlideAuditResult avec les findings et le résumé
@@ -104,27 +106,40 @@ class CrossSlideAuditor:
             full_markdown=full_markdown
         )
 
-        response = self.client.models.generate_content(
-            model=self.model_id,
-            contents=user_prompt,
-            config=GenerateContentConfig(
-                system_instruction=CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
-                response_mime_type="application/json",
-                response_json_schema=CrossSlideAuditResponse.model_json_schema(),
-                temperature=0.1,
-            ),
-        )
+        for attempt in range(1 + max_retries):
+            if attempt > 0:
+                wait = min(2 ** attempt, 30)
+                logger.warning("🔄 Retry %d/%d pour %s (attente %ds)", attempt, max_retries, document_id, wait)
+                time.sleep(wait)
 
-        raw_text = response.text or ""
-        findings = self._parse_response(raw_text)
-        summary = self._generate_summary(findings)
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model_id,
+                    contents=user_prompt,
+                    config=GenerateContentConfig(
+                        system_instruction=CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
+                        response_mime_type="application/json",
+                        response_json_schema=CrossSlideAuditResponse.model_json_schema(),
+                        temperature=0.1,
+                    ),
+                )
 
-        return CrossSlideAuditResult(
-            document_id=document_id,
-            findings=findings,
-            summary=summary,
-            raw_response=raw_text,
-        )
+                raw_text = response.text or ""
+                findings = self._parse_response(raw_text)
+                summary = self._generate_summary(findings)
+
+                return CrossSlideAuditResult(
+                    document_id=document_id,
+                    findings=findings,
+                    summary=summary,
+                    raw_response=raw_text,
+                )
+            except Exception as api_err:
+                logger.warning("🌐 Erreur API Gemini sur %s : %s", document_id, api_err)
+                if attempt >= max_retries:
+                    raise
+
+        raise RuntimeError(f"Échec audit cross-slide sur {document_id}")
 
     def _parse_response(self, raw_json: str) -> list[dict]:
         """

@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -83,7 +84,7 @@ class MathsAuditor:
         return pct_cols
 
     def audit_table(
-        self, table_markdown: str, table_id: str = "table_1", max_retries: int = 2
+        self, table_markdown: str, table_id: str = "table_1", max_retries: int = 4
     ) -> MathsAuditResult:
         """
         Audite un tableau financier en générant et exécutant du code Python.
@@ -113,17 +114,25 @@ class MathsAuditor:
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
-                logger.warning("🔄 Retry %d/%d pour %s", attempt, max_retries, table_id)
+                wait = min(2 ** attempt, 30)  # Backoff exponentiel : 2s, 4s, 8s, 16s, 30s
+                logger.warning("🔄 Retry %d/%d pour %s (attente %ds)", attempt, max_retries, table_id, wait)
+                time.sleep(wait)
 
-            response = self.client.models.generate_content(
-                model=self.model_id,
-                contents=user_prompt,
-                config=GenerateContentConfig(
-                    system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
-                    tools=[self.code_execution_tool],
-                    temperature=0,
-                ),
-            )
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model_id,
+                    contents=user_prompt,
+                    config=GenerateContentConfig(
+                        system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
+                        tools=[self.code_execution_tool],
+                        temperature=0,
+                    ),
+                )
+            except Exception as api_err:
+                logger.warning("🌐 Erreur API Gemini sur %s : %s", table_id, api_err)
+                if attempt < max_retries:
+                    continue  # Retry sur erreur réseau / API
+                raise  # Dernier essai : on remonte l'erreur
 
             executable_code = None
             execution_result = None
@@ -150,12 +159,12 @@ class MathsAuditor:
             if not is_crash and not no_execution:
                 break  # Succès : code exécuté sans crash
 
-            # Retry nécessaire : crash sandbox ou pas d'exécution
+            # Retry nécessaire : crash sandbox, pas d'exécution, ou erreur API
             if attempt < max_retries:
                 if no_execution:
-                    logger.warning("⚠️ Gemini a répondu en texte sans exécuter de code sur %s, retry...", table_id)
+                    logger.warning("⚠️ Gemini a répondu en texte sans exécuter de code sur %s", table_id)
                 else:
-                    logger.warning("💥 Crash sandbox sur %s, nouvelle tentative...", table_id)
+                    logger.warning("💥 Crash sandbox sur %s", table_id)
             else:
                 if no_execution:
                     logger.error("⚠️ Gemini n'a pas exécuté de code sur %s après %d tentatives.", table_id, max_retries + 1)
