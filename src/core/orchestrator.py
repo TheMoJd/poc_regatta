@@ -353,7 +353,7 @@ class AuditOrchestrator:
         """
         anomalies = []
         for error in result.errors_found:
-            severity_map = {"high": "CRITICAL", "medium": "HIGH", "low": "LOW_CONFIDENCE"}
+            severity_map = {"high": "CRITICAL", "medium": "HIGH", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
             anomalies.append(Anomaly(
                 id=self._next_error_id(),
                 category="MATH",

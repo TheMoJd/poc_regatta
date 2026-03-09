@@ -257,6 +257,10 @@ if uploaded_file:
                 st.markdown(f"**Page {page['page_number']}**")
                 if page.get("content"):
                     st.code(page["content"], language="markdown")
+                if page.get("tables"):
+                    for table in page["tables"]:
+                        st.markdown(f"*Tableau `{table.get('table_id', '')}`*")
+                        st.code(table["content"], language="markdown")
                 st.divider()
 
         # ── Export ──

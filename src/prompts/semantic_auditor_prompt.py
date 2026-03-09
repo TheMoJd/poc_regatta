@@ -70,6 +70,8 @@ Réponds UNIQUEMENT en JSON valide, sans texte avant ou après. Structure :
 3. Si aucune faute d'orthographe, retourne `{"coherence": [...], "orthographe": []}`
 4. N'invente PAS de correspondances — si tu n'es pas sûr, utilise le statut "INFO"
 5. Pour les fautes d'orthographe : indiquer uniquement l'extrait fautif et le type — **ne jamais inclure de champ "correction"**
+6. Si la page ne contient QUE des tableaux (sans texte narratif), retourne `{"coherence": [], "orthographe": []}`. Ne signale PAS "hors périmètre" — retourne simplement des listes vides.
+7. Ne génère JAMAIS de finding pour dire qu'il n'y a rien à signaler. Une liste vide est la bonne réponse quand tout est correct ou quand le contenu n'est pas analysable.
 """
 
 SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE = """Voici une page complète d'un document financier (texte narratif + tableaux). Analyse la cohérence entre le texte et les tableaux, et détecte les fautes d'orthographe.

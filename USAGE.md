@@ -1,127 +1,141 @@
-# Guide d'Utilisation - Extraction OCR
+# Guide d'utilisation
 
-## 📋 Prérequis
+## Prerequis
 
-1. **Python 3.10+** installé
-2. **Environnement virtuel** activé
-3. **Clé API Mistral** configurée dans `.env`
+1. **Python 3.10+** installe
+2. **Environnement virtuel** active
+3. **Cles API** configurees dans `.env` :
+   ```env
+   GEMINI_API_KEY=votre_cle_gemini
+   MISTRAL_API_KEY=votre_cle_mistral
+   ```
 
-## 🚀 Installation
+## Installation
 
 ```bash
-# Activer l'environnement virtuel (Windows)
-.venv\Scripts\activate
-
-# Installer les dépendances
+.venv\Scripts\activate          # Windows
+source .venv/bin/activate       # Linux/Mac
 pip install -r requirements.txt
 ```
 
-## 🔧 Configuration
-
-Créer un fichier `.env` à la racine du projet :
-
-```env
-MISTRAL_API_KEY=votre_cle_api_mistral
-GEMINI_API_KEY=votre_cle_api_gemini
-```
-
-## 📄 Utilisation
-
-### Extraction depuis un fichier local
+## Application Streamlit
 
 ```bash
-# Placer votre PDF dans le dossier input/
-# Puis exécuter :
-python src/main.py
+streamlit run src/app.py
 ```
 
-Le script va :
-1. Charger le PDF depuis `input/Slides de tests.pdf`
-2. L'uploader vers l'API Mistral OCR
-3. Extraire le contenu (texte + tableaux structurés)
-4. Sauvegarder les résultats dans `output/`
+Accessible sur `http://localhost:8501`.
 
-### Utilisation programmatique
+### Flow en une etape
+
+1. **Upload** un PDF financier (P&L, Bilan, etc.)
+2. **Cliquer** "Lancer l'audit complet"
+3. Le pipeline s'execute automatiquement :
+   - Phase 1 : Extraction OCR (Mistral API)
+   - Phase 2 : Audit multi-agents en parallele (Gemini)
+     - Agent Maths (verification arithmetique via code execution)
+     - Agent Semantique (coherence texte/chiffres)
+     - Agent Cross-slide (coherence inter-pages)
+4. **Resultats** affiches avec metriques, anomalies par page, et coherence inter-pages
+5. **Export** : rapport JSON ou extraction OCR Markdown
+
+### Pages de test isolees
+
+Chaque agent a sa propre page de test dans la sidebar Streamlit :
+- **Maths Auditor** : coller un tableau Markdown pour tester la verification arithmetique
+- **Semantic Auditor** : coller une page complete pour tester la coherence semantique
+- **Cross-slide Auditor** : coller le document complet pour tester la coherence inter-pages
+
+### Options avancees (sidebar)
+
+- **Format des tableaux** : markdown (defaut) ou html
+- **Detection d'images** : activee par defaut
+- **Pretraitement contraste** : utile pour les PDFs avec fonds colores
+
+## Utilisation programmatique
+
+### Extraction OCR seule
 
 ```python
 from src.extractors.mistral_client import MistralOCRClient
 
-# Initialiser le client
-ocr_client = MistralOCRClient()
-
-# Extraire depuis un fichier local
-result = ocr_client.extract_from_file(
-    pdf_path="input/mon_document.pdf",
-    table_format="markdown",  # ou "html"
-    extract_header=False,
-    extract_footer=False,
-    include_images=True
-)
-
-# Sauvegarder les résultats
-ocr_client.save_to_file(result, "output/extraction.json", format="json")
-ocr_client.save_to_file(result, "output/extraction.md", format="markdown")
+client = MistralOCRClient()
+result = client.extract_from_file("input/document.pdf")
+client.save_to_file(result, "output/extraction.json", output_format="json")
+client.save_to_file(result, "output/extraction.md", output_format="markdown")
 ```
 
-### Extraction depuis une URL publique
+### Audit complet (OCR + Agents)
 
 ```python
-result = ocr_client.extract_from_url(
-    pdf_url="https://example.com/document.pdf",
-    table_format="markdown"
-)
+from src.core.orchestrator import AuditOrchestrator
+
+orchestrator = AuditOrchestrator()
+report = orchestrator.audit_pdf("input/document.pdf")
+print(report.to_dict())
 ```
 
-## 📊 Formats de sortie
+### Audit depuis des bytes (upload)
 
-### JSON
-Structure complète avec métadonnées :
+```python
+report = orchestrator.audit_pdf_bytes(file_bytes, "document.pdf")
+```
+
+## Deploiement (Render)
+
+Le projet se deploie sur Render (free tier) :
+
+1. Push sur GitHub (repo prive OK)
+2. Sur render.com : New → Web Service → connecter le repo
+3. Render detecte `render.yaml` automatiquement
+4. Ajouter les variables d'environnement : `GEMINI_API_KEY`, `MISTRAL_API_KEY`
+5. Deploy — URL publique generee automatiquement
+
+**Note :** Free tier = l'app s'eteint apres 15 min d'inactivite, redemarrage en ~30s.
+
+## Formats de sortie
+
+### Rapport d'audit (JSON)
+
 ```json
 {
-  "status": "success",
+  "document_id": "mon_document",
+  "audit_date": "2026-03-09",
   "pages": [
     {
       "page_number": 1,
-      "content": "...",
-      "tables": [...]
+      "status": "FLAGGED",
+      "anomalies": [
+        {
+          "id": "err_1",
+          "category": "MATH",
+          "severity": "CRITICAL",
+          "description": "Somme incorrecte...",
+          "context": "page1_table1"
+        }
+      ]
     }
   ],
-  "tables": [...],
-  "images": [...],
-  "metadata": {
+  "cross_slide_anomalies": [...],
+  "summary": {
     "total_pages": 5,
-    "model": "mistral-ocr-latest"
+    "total_anomalies": 3,
+    "pages_flagged": 2,
+    "pages_clean": 3,
+    "cross_slide_anomalies": 1
   }
 }
 ```
 
-### Markdown
-Format lisible avec tableaux préservés :
-```markdown
-# OCR Extraction Results
+### Extraction OCR (Markdown)
 
+```markdown
 ## Page 1
 
-[Contenu de la page]
+[Contenu texte + tableaux preserves]
 
-### Tables on Page 1
+---
 
-| Colonne 1 | Colonne 2 |
-| --------- | --------- |
-| Valeur 1  | Valeur 2  |
+## Page 2
+...
 ```
-
-## 🔍 Fonctionnalités
-
-- ✅ **Extraction haute fidélité** : Préserve la structure des tableaux financiers
-- ✅ **Format Markdown/HTML** : Tableaux structurés pour parsing facile
-- ✅ **Images** : Extraction optionnelle des images avec base64
-- ✅ **Headers/Footers** : Extraction séparée optionnelle
-- ✅ **Métadonnées** : Informations sur le document et l'extraction
-
-## 📝 Notes
-
-- L'API Mistral OCR nécessite un upload préalable du fichier avec `purpose="ocr"`
-- Les fichiers uploadés sont temporaires et gérés par l'API Mistral
-- Pour les PDF volumineux, l'extraction peut prendre quelques secondes
-- Les tableaux financiers complexes sont extraits avec >96% de précision

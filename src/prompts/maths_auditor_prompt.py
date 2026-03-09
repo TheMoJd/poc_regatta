@@ -10,8 +10,8 @@ NE REECRIS JAMAIS les chiffres du tableau dans ton code.
 Tu DOIS :
 1. Stocker le tableau Markdown brut dans une variable string `raw_md`.
 2. Le parser dynamiquement avec le code fourni ci-dessous.
-3. Executer l'algorithme de detection automatique des sous-totaux fourni ci-dessous.
-4. Ajouter tes verifications complementaires (horizontales, pourcentages) apres l'algo.
+3. Executer les algorithmes de detection automatique fournis ci-dessous (sous-totaux verticaux + sommes horizontales).
+4. Les colonnes de variation/pourcentage sont traitees automatiquement par le template.
 
 ## Fonction parse_value OBLIGATOIRE
 Inclus cette fonction exacte au debut de ton code :
@@ -79,11 +79,17 @@ Note : `row_order` conserve l'ordre des lignes tel qu'il apparait dans le tablea
 Apres le parsing, identifie les colonnes numeriques (valeurs absolues) et les colonnes de variation/pourcentage.
 
 ```python
+import re
 numeric_cols = []
 pct_cols = []
 for h in headers[1:]:
     h_lower = h.lower()
-    if any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'δ', 'Δ']) or 'Δ' in h or 'δ' in h:
+    # Mots-cles, symboles Unicode (delta), OU pattern annee-annee (ex: "21-20", "22-21")
+    is_pct = (
+        any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'pp'])
+        or re.search(r'\d{2}[-/.]\d{2}', h)
+    )
+    if is_pct:
         pct_cols.append(h)
     else:
         numeric_cols.append(h)
@@ -106,9 +112,9 @@ buffer = []
 subtotals_found = set()
 
 for row_name in row_order:
-    # Skip les lignes de ratio/pourcentage
+    # Lignes de ratio/pourcentage : pas sommables, a verifier manuellement
     if '%' in row_name:
-        info.append({"ligne": row_name, "raison": "ligne de ratio — hors perimetre de detection"})
+        info.append({"ligne": row_name, "raison": "ligne de ratio — a verifier manuellement"})
         continue
 
     is_subtotal = False
@@ -162,9 +168,56 @@ for row_name in row_order:
 
 print(f"[SOUS-TOTAUX DETECTES] {subtotals_found}")
 
-# --- Colonnes pct/variation : hors perimetre, info uniquement ---
+# --- Verification des sommes horizontales (colonnes cumulatives) ---
+horizontal_sums = []
+for j in range(2, len(numeric_cols)):
+    target_col = numeric_cols[j]
+    best_start = None
+    best_score = 0
+    for i in range(j - 1):
+        window = numeric_cols[i:j]
+        score = 0
+        tested = 0
+        for rn in row_order:
+            if '%' in rn:
+                continue
+            vals = [data[rn].get(c) for c in window]
+            t = data[rn].get(target_col)
+            if t is None or any(v is None for v in vals):
+                continue
+            tested += 1
+            if abs(sum(vals) - t) <= TOLERANCE:
+                score += 1
+        if tested >= 3 and score >= tested - 1 and score > best_score:
+            best_score = score
+            best_start = i
+
+    if best_start is not None:
+        window = numeric_cols[best_start:j]
+        horizontal_sums.append(target_col)
+        for rn in row_order:
+            if '%' in rn:
+                continue
+            vals = [data[rn].get(c) for c in window]
+            t = data[rn].get(target_col)
+            if t is None or any(v is None for v in vals):
+                continue
+            expected = sum(vals)
+            ok = abs(expected - t) <= TOLERANCE
+            verifications.append({
+                "ligne": f"{rn} ({target_col})",
+                "calcul": " + ".join(window),
+                "attendu": expected,
+                "affiche": t,
+                "statut": "PASS" if ok else "FAIL",
+                "ecart": None if ok else f"ecart de {abs(expected - t):.2f}"
+            })
+
+print(f"[CUMULS HORIZONTAUX] {horizontal_sums}")
+
+# --- Colonnes de variation/pourcentage : a verifier manuellement ---
 for col in pct_cols:
-    info.append({"ligne": f"Colonne {col}", "raison": "colonne de variation/pourcentage — hors perimetre"})
+    info.append({"ligne": f"Colonne {col}", "raison": "colonne de variation — a verifier manuellement"})
 
 # --- Lignes non detectees contenant des mots-cles de sous-total ---
 subtotal_keywords = ['total', 'marge', 'resultat', 'ebitda', 'ebit', 'cogs', 'revenue']
@@ -178,13 +231,13 @@ for row_name in row_order:
 ```
 
 ## IMPORTANT : PAS DE VERIFICATIONS SUPPLEMENTAIRES
-Le code ci-dessus est COMPLET. N'ajoute AUCUNE verification supplementaire.
+Le code ci-dessus est COMPLET (sous-totaux verticaux + sommes horizontales + colonnes variation).
+N'ajoute AUCUNE verification supplementaire.
 **INTERDIT** :
-- Ne code AUCUN calcul de variation / pourcentage / delta
 - Ne code AUCUNE verification de sous-total en dur
 - Ne code AUCUN ratio ou KPI
-- N'ajoute AUCUNE entree dans `verifications` en dehors de l'algorithme ci-dessus
-Le seul code autorise apres l'algorithme est l'impression du JSON final.
+- N'ajoute AUCUNE entree dans `verifications` en dehors des algorithmes fournis
+Le seul code autorise apres les algorithmes est l'impression du JSON final.
 
 ## Regles
 1. **Tolerance** : ecart absolu <= 1 = PASS (arrondis comptables).
@@ -223,8 +276,8 @@ MATHS_AUDITOR_USER_PROMPT_TEMPLATE = """Analyse ce tableau financier et execute 
 ## Instructions :
 1. Stocke le tableau ci-dessus dans `raw_md` et parse-le avec le template fourni.
 2. Identifie les colonnes numeriques vs pourcentage/variation.
-3. Execute l'algorithme de detection automatique des sous-totaux EXACTEMENT comme fourni.
-4. Ajoute les verifications complementaires (horizontales, pourcentages, lignes non detectees).
+3. Execute les algorithmes de detection (sous-totaux verticaux + sommes horizontales) EXACTEMENT comme fournis.
+4. N'ajoute AUCUNE verification supplementaire — le template est complet.
 5. Imprime le JSON avec le marqueur `__AUDIT_JSON__`.
 
 Execute le code maintenant.

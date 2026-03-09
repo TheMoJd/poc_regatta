@@ -6,6 +6,7 @@ Utilise Gemini 3 Pro avec Code Execution pour générer et exécuter du code Pyt
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Optional
 
@@ -58,6 +59,29 @@ class MathsAuditor:
         # Configuration du tool Code Execution
         self.code_execution_tool = Tool(code_execution=ToolCodeExecution())
 
+    @staticmethod
+    def _detect_pct_columns(table_markdown: str) -> list[str]:
+        """
+        Pré-détecte les colonnes de variation/pourcentage depuis les headers du tableau.
+        Exécuté côté Python (fiable) pour compenser les erreurs Unicode de Gemini.
+        """
+        pct_cols = []
+        for line in table_markdown.strip().split('\n'):
+            cells = [c.strip() for c in line.split('|') if c.strip()]
+            if len(cells) <= 1:
+                continue
+            if all(set(c) <= set('- :') for c in cells):
+                continue
+            # Première ligne multi-cellules = headers
+            for h in cells[1:]:
+                h_clean = h.strip()
+                h_lower = h_clean.lower()
+                if (any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'pp'])
+                        or re.search(r'\d{2}[-/.]\d{2}', h_clean)):
+                    pct_cols.append(h_clean)
+            break
+        return pct_cols
+
     def audit_table(
         self, table_markdown: str, table_id: str = "table_1", max_retries: int = 2
     ) -> MathsAuditResult:
@@ -72,9 +96,20 @@ class MathsAuditor:
         Returns:
             MathsAuditResult avec le code généré, résultats et erreurs trouvées
         """
+        # Pré-détecter les colonnes pct côté Python (fiable, pas de problème Unicode)
+        pct_cols = self._detect_pct_columns(table_markdown)
+        pct_hint = ""
+        if pct_cols:
+            pct_hint = (
+                f"\n\nATTENTION — Classification des colonnes (determinee par le systeme) :\n"
+                f"Les colonnes suivantes sont des variations/pourcentages et DOIVENT etre dans pct_cols "
+                f"(PAS dans numeric_cols) : {pct_cols}\n"
+                f"NE les inclus PAS dans numeric_cols, meme si ton code de detection ne les attrape pas."
+            )
+
         user_prompt = MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
             table_markdown=table_markdown
-        )
+        ) + pct_hint
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
@@ -108,16 +143,24 @@ class MathsAuditor:
             raw_text = "\n".join(text_parts)
             errors_found = self._parse_errors(execution_result)
 
-            # Si pas de crash sandbox, on retourne le résultat
+            # Vérifier si Gemini a répondu en texte au lieu d'exécuter du code
+            no_execution = executable_code is None and execution_result is None
             is_crash = any(e.get("type") == "code_execution_error" for e in errors_found)
-            if not is_crash:
-                break
 
-            # Crash détecté : on retente sauf si c'est le dernier essai
+            if not is_crash and not no_execution:
+                break  # Succès : code exécuté sans crash
+
+            # Retry nécessaire : crash sandbox ou pas d'exécution
             if attempt < max_retries:
-                logger.warning("💥 Crash sandbox sur %s, nouvelle tentative...", table_id)
+                if no_execution:
+                    logger.warning("⚠️ Gemini a répondu en texte sans exécuter de code sur %s, retry...", table_id)
+                else:
+                    logger.warning("💥 Crash sandbox sur %s, nouvelle tentative...", table_id)
             else:
-                logger.error("💥 Crash sandbox sur %s après %d tentatives, abandon.", table_id, max_retries + 1)
+                if no_execution:
+                    logger.error("⚠️ Gemini n'a pas exécuté de code sur %s après %d tentatives.", table_id, max_retries + 1)
+                else:
+                    logger.error("💥 Crash sandbox sur %s après %d tentatives, abandon.", table_id, max_retries + 1)
 
         summary = self._generate_summary(raw_text, errors_found)
 
@@ -222,8 +265,12 @@ class MathsAuditor:
                     "severity": "high",
                 })
 
-        # Valeurs INFO (n.a.)
+        # Valeurs INFO : ne garder que les items pertinents
+        # Filtrer les "hors perimetre" (lignes %, colonnes variation) — ce sont des logs, pas des anomalies
         for item in data.get("info", []):
+            raison = item.get("raison", "")
+            if "hors perimetre" in raison.lower() or "hors périmètre" in raison.lower():
+                continue
             errors.append({
                 "type": "manual_review_required",
                 "description": f"{item.get('ligne', '?')} : {item.get('raison', 'à vérifier')}",
