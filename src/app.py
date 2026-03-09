@@ -1,20 +1,17 @@
 """
 Financial Audit POC - Streamlit Application
 
-Phase 1 : Extraction OCR via Mistral API
-Phase 2 : Audit via MathsAuditor + SemanticAuditor (Gemini)
+Upload PDF → OCR + Audit en une seule étape.
 """
 
+import json
 import logging
 import streamlit as st
 import sys
-import os
 import time
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-
-# Add project root to path for src.* imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from dotenv import load_dotenv
@@ -26,59 +23,87 @@ load_dotenv()
 # ── Page config ──────────────────────────────────
 
 st.set_page_config(
-    page_title="Financial Audit POC",
+    page_title="Financial Audit",
     page_icon="🛡️",
     layout="wide",
 )
 
-st.title("🛡️ Financial Audit POC")
-st.markdown("**Extraction OCR + Audit automatisé de documents financiers**")
-st.divider()
+# ── Custom CSS ───────────────────────────────────
+
+st.markdown("""
+<style>
+    .block-container { padding-top: 2rem; }
+    div[data-testid="stMetric"] {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 12px 16px;
+    }
+    div[data-testid="stMetric"] label { font-size: 0.85rem; }
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] { font-size: 1.6rem; }
+</style>
+""", unsafe_allow_html=True)
+
+# ── Header ───────────────────────────────────────
+
+st.title("🛡️ Financial Audit")
+st.caption("Extraction OCR + Audit automatise de documents financiers")
 
 # ── Sidebar ──────────────────────────────────────
 
 with st.sidebar:
     st.header("Configuration")
-    table_format = st.selectbox(
-        "Format des tableaux",
-        options=["markdown", "html", None],
-        index=0,
-        help="Format de sortie pour les tableaux extraits",
-    )
-    include_images = st.checkbox("Inclure les images", value=False)
-    preprocess_ocr = st.checkbox(
-        "Prétraitement contraste (N&B)",
-        value=False,
-        help="Convertit chaque page en niveaux de gris + contraste élevé "
-             "avant l'OCR. Utile pour les PDFs avec fonds colorés/gris.",
-    )
+    with st.expander("Options avancees", expanded=False):
+        table_format = st.selectbox(
+            "Format des tableaux",
+            options=["markdown", "html", None],
+            index=0,
+        )
+        include_images = st.checkbox("Detection d'images", value=True)
+        preprocess_ocr = st.checkbox(
+            "Pretraitement contraste (N&B)",
+            value=False,
+            help="Convertit chaque page en niveaux de gris + contraste eleve "
+                 "avant l'OCR. Utile pour les PDFs avec fonds colores.",
+        )
     st.divider()
-    st.caption("POC Financial Audit — Extraction + Audit")
+    st.markdown(
+        "**Pipeline**\n"
+        "1. OCR — Mistral API\n"
+        "2. Maths — Gemini (code execution)\n"
+        "3. Semantique — Gemini (texte/chiffres)\n"
+        "4. Cross-slide — Gemini (inter-pages)\n"
+    )
+    st.caption("Financial Audit POC v1.0")
 
 # ── Upload ───────────────────────────────────────
 
 uploaded_file = st.file_uploader(
-    "📄 Uploadez un PDF financier",
+    "Uploadez un PDF financier",
     type=["pdf"],
-    help="Formats supportés : PDF uniquement",
+    help="Formats supportes : PDF uniquement",
 )
 
 # ══════════════════════════════════════════════════
-# PHASE 1 : Extraction OCR
+# AUDIT COMPLET (OCR + Agents en 1 etape)
 # ══════════════════════════════════════════════════
 
 if uploaded_file:
-    st.success(f"Fichier chargé : **{uploaded_file.name}** ({uploaded_file.size / 1024:.1f} KB)")
+    file_size_kb = uploaded_file.size / 1024
+    st.info(f"**{uploaded_file.name}** — {file_size_kb:.1f} KB")
 
-    if st.button("🚀 Lancer l'extraction OCR", type="primary", use_container_width=True):
+    if st.button("Lancer l'audit complet", type="primary", use_container_width=True):
         try:
-            with st.spinner("Initialisation du client Mistral OCR..."):
-                client = MistralOCRClient()
+            file_bytes = uploaded_file.read()
 
-            with st.spinner("Extraction en cours..."):
+            with st.status("Audit en cours...", expanded=True) as status:
+
+                # ── Phase 1: OCR ──
+                st.write("**Phase 1/2** — Extraction OCR (Mistral API)...")
+                client = MistralOCRClient()
                 t0 = time.time()
-                result = client.extract_from_bytes(
-                    file_bytes=uploaded_file.read(),
+                extraction = client.extract_from_bytes(
+                    file_bytes=file_bytes,
                     filename=uploaded_file.name,
                     table_format=table_format,
                     include_images=include_images,
@@ -86,212 +111,189 @@ if uploaded_file:
                 )
                 elapsed_ocr = time.time() - t0
 
-            st.session_state["extraction_result"] = result
+                if extraction["status"] == "error":
+                    st.error(f"Erreur OCR : {extraction.get('error')}")
+                    status.update(label="Erreur OCR", state="error")
+                    st.stop()
+
+                n_pages = extraction["metadata"].get("total_pages", 0)
+                st.write(f"OCR termine — **{n_pages} pages** en {elapsed_ocr:.1f}s")
+
+                # ── Phase 2: Audit ──
+                st.write("**Phase 2/2** — Audit multi-agents (Gemini)...")
+                orchestrator = AuditOrchestrator(preprocess_ocr=preprocess_ocr)
+                doc_id = Path(uploaded_file.name).stem
+
+                t1 = time.time()
+                report = orchestrator.audit_extraction(extraction, doc_id)
+                elapsed_audit = time.time() - t1
+
+                elapsed_total = elapsed_ocr + elapsed_audit
+                st.write(f"Audit termine en {elapsed_audit:.1f}s")
+                status.update(
+                    label=f"Audit complet — {elapsed_total:.1f}s",
+                    state="complete",
+                )
+
+            # Stocker en session
+            st.session_state["extraction_result"] = extraction
+            st.session_state["audit_report"] = report
             st.session_state["elapsed_ocr"] = elapsed_ocr
+            st.session_state["elapsed_audit"] = elapsed_audit
             st.session_state["filename"] = uploaded_file.name
-            st.session_state.pop("audit_report", None)
 
         except ValueError as e:
             st.error(f"Erreur de configuration : {e}")
+            st.info("Verifiez que MISTRAL_API_KEY et GEMINI_API_KEY sont definis dans votre fichier .env")
         except Exception as e:
-            st.error(f"Erreur lors de l'extraction : {e}")
+            st.error(f"Erreur : {e}")
 
-# ── Affichage extraction ─────────────────────────
+    # ══════════════════════════════════════════════
+    # AFFICHAGE DES RESULTATS
+    # ══════════════════════════════════════════════
 
-if "extraction_result" in st.session_state:
-    result = st.session_state["extraction_result"]
-    filename = st.session_state["filename"]
-
-    st.divider()
-
-    if result["status"] == "error":
-        st.error(f"Erreur OCR : {result.get('error', 'Erreur inconnue')}")
-    else:
-        elapsed_ocr = st.session_state.get("elapsed_ocr")
-        if elapsed_ocr is not None:
-            st.success(f"Extraction terminée en **{elapsed_ocr:.1f}s**")
-
-        # Metrics
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("Pages", result["metadata"].get("total_pages", 0))
-        with col2:
-            st.metric("Tableaux", len(result.get("tables", [])))
-        with col3:
-            st.metric("Images", len(result.get("images", [])))
+    if "audit_report" in st.session_state:
+        report = st.session_state["audit_report"]
+        extraction = st.session_state["extraction_result"]
+        filename = st.session_state["filename"]
+        elapsed_ocr = st.session_state.get("elapsed_ocr", 0)
+        elapsed_audit = st.session_state.get("elapsed_audit", 0)
 
         st.divider()
 
-        # Pages content
-        st.header("📊 Contenu extrait")
-        for page in result["pages"]:
-            with st.expander(
-                f"📄 Page {page['page_number']}",
-                expanded=(page["page_number"] == 1),
-            ):
-                if page.get("content"):
-                    st.markdown("**Texte :**")
-                    st.markdown(page["content"])
-                else:
-                    st.info("Aucun texte narratif sur cette page")
+        # ── Metriques ──
+        summary = report.summary
+        total_anomalies = summary.get("total_anomalies", 0)
+        cross_count = summary.get("cross_slide_anomalies", 0)
 
-                if page.get("tables"):
-                    st.markdown("---")
-                    st.markdown(f"**Tableaux ({len(page['tables'])}) :**")
-                    for table in page["tables"]:
-                        st.code(table["content"], language="markdown")
+        col1, col2, col3, col4, col5 = st.columns(5)
+        col1.metric("Pages", summary.get("total_pages", 0))
+        col2.metric("Anomalies", total_anomalies)
+        col3.metric("Pages OK", summary.get("pages_clean", 0))
+        col4.metric("Pages alertes", summary.get("pages_flagged", 0))
+        col5.metric("Cross-slide", cross_count)
 
-        # ══════════════════════════════════════════
-        # PHASE 2 : Audit
-        # ══════════════════════════════════════════
+        # Banniere globale
+        elapsed_total = elapsed_ocr + elapsed_audit
+        if total_anomalies == 0:
+            st.success(f"Aucune anomalie detectee — Audit complet en {elapsed_total:.1f}s")
+        else:
+            st.warning(f"{total_anomalies} anomalie(s) detectee(s) — Audit complet en {elapsed_total:.1f}s")
 
+        # ── Cross-slide (toujours visible) ──
         st.divider()
-        st.header("🔍 Audit automatisé")
+        st.subheader("Coherence inter-pages")
 
-        if st.button(
-            "🔍 Lancer l'audit (Maths + Sémantique + Cross-slide)",
-            type="primary",
-            use_container_width=True,
-        ):
-            try:
-                orchestrator = AuditOrchestrator(preprocess_ocr=preprocess_ocr)
-                doc_id = Path(filename).stem
-                total_pages = len(result["pages"])
+        if hasattr(report, "cross_slide_anomalies") and report.cross_slide_anomalies:
+            for anomaly in report.cross_slide_anomalies:
+                with st.container(border=True):
+                    # Parser pages depuis le context (format: "page1,page3")
+                    pages_display = anomaly.context.replace("page", "p.")
 
-                progress_bar = st.progress(0, text="Initialisation de l'audit...")
-                status_text = st.empty()
+                    # Separer description et details (format: "desc (pages X) — details")
+                    desc = anomaly.description
+                    main_desc = desc
+                    details = ""
+                    if " — " in desc:
+                        parts = desc.split(" — ", 1)
+                        main_desc = parts[0]
+                        details = parts[1]
 
-                def on_page(current, total):
-                    progress_bar.progress(
-                        current / total,
-                        text=f"Audit en cours — page {current}/{total}",
-                    )
-                    status_text.info(
-                        f"Page {current}/{total} — MathsAuditor + SemanticAuditor + CrossSlide..."
-                    )
-
-                t0 = time.time()
-                report = orchestrator.audit_extraction(result, doc_id, page_callback=on_page)
-                elapsed_audit = time.time() - t0
-
-                progress_bar.progress(1.0, text=f"Audit terminé en {elapsed_audit:.1f}s")
-                status_text.empty()
-
-                st.session_state["audit_report"] = report
-                st.session_state["elapsed_audit"] = elapsed_audit
-
-            except ValueError as e:
-                st.error(f"Erreur de configuration : {e}")
-                st.info("Vérifiez que GEMINI_API_KEY est défini dans votre fichier .env")
-            except Exception as e:
-                st.error(f"Erreur lors de l'audit : {e}")
-
-        # ── Affichage rapport d'audit ─────────────
-
-        if "audit_report" in st.session_state:
-            report = st.session_state["audit_report"]
-
-            elapsed_audit = st.session_state.get("elapsed_audit")
-            st.success(
-                f"Audit terminé en **{elapsed_audit:.1f}s**" if elapsed_audit else "Audit terminé"
-            )
-            st.divider()
-            st.subheader("📋 Rapport d'audit")
-
-            # Summary metrics
-            summary = report.summary
-            col1, col2, col3, col4, col5 = st.columns(5)
-            with col1:
-                st.metric("Pages auditées", summary.get("total_pages", 0))
-            with col2:
-                st.metric("Anomalies", summary.get("total_anomalies", 0))
-            with col3:
-                st.metric("Pages FLAGGED", summary.get("pages_flagged", 0))
-            with col4:
-                st.metric("Pages CLEAN", summary.get("pages_clean", 0))
-            with col5:
-                st.metric("Cross-slide", summary.get("cross_slide_anomalies", 0))
-
-            # Global status
-            total_anomalies = summary.get("total_anomalies", 0)
-            if total_anomalies == 0:
-                st.success("✅ Aucune anomalie détectée")
-            else:
-                st.warning(f"⚠️ {total_anomalies} anomalie(s) détectée(s)")
-
-            # Per-page details
-            for page_result in report.pages:
-                status_icon = {
-                    "CLEAN": "✅",
-                    "FLAGGED": "⚠️",
-                    "UNREADABLE": "❌",
-                }.get(page_result.status, "❓")
-
-                with st.expander(
-                    f"{status_icon} Page {page_result.page_number} — {page_result.status} "
-                    f"({len(page_result.anomalies)} anomalie(s))",
-                    expanded=(page_result.status == "FLAGGED"),
-                ):
-                    if not page_result.anomalies:
-                        st.success("Aucune anomalie sur cette page")
-                    else:
-                        for anomaly in page_result.anomalies:
-                            severity = anomaly.severity
-                            color = {
-                                "CRITICAL": "red",
-                                "HIGH": "orange",
-                                "LOW_CONFIDENCE": "blue",
-                                "UNREADABLE": "gray",
-                            }.get(severity, "gray")
-
-                            st.markdown(
-                                f"**:{color}[{severity}]** · "
-                                f"`{anomaly.category}` · "
-                                f"{anomaly.description}"
-                            )
-
-            # Cross-slide anomalies
-            if hasattr(report, 'cross_slide_anomalies') and report.cross_slide_anomalies:
-                st.divider()
-                st.subheader("🔗 Cohérence inter-pages")
-                for anomaly in report.cross_slide_anomalies:
-                    severity = anomaly.severity
-                    color = {
-                        "CRITICAL": "red",
-                        "HIGH": "orange",
-                        "LOW_CONFIDENCE": "blue",
-                        "UNREADABLE": "gray",
-                    }.get(severity, "orange")
                     st.markdown(
-                        f"**:{color}[CROSS-REF]** · {anomaly.description}"
+                        f"**:orange[CROSS-REF]** · `{pages_display}`"
                     )
+                    st.markdown(main_desc)
+                    if details:
+                        st.caption(details)
+        else:
+            st.success("Aucune incoherence detectee entre les pages")
 
-            # JSON download
-            st.divider()
-            import json
+        # ── Resultats par page ──
+        st.divider()
+        st.subheader("Resultats par page")
+
+        for page_result in report.pages:
+            icon = {
+                "CLEAN": "✅",
+                "FLAGGED": "⚠️",
+                "UNREADABLE": "❌",
+            }.get(page_result.status, "?")
+            n = len(page_result.anomalies)
+            label = f"{icon} Page {page_result.page_number}"
+            if n > 0:
+                label += f" — {n} anomalie(s)"
+
+            with st.expander(label, expanded=(page_result.status == "FLAGGED")):
+                if not page_result.anomalies:
+                    st.success("Aucune anomalie")
+                else:
+                    for anomaly in page_result.anomalies:
+                        severity = anomaly.severity
+                        category = anomaly.category
+
+                        color_map = {
+                            "CRITICAL": "red",
+                            "HIGH": "orange",
+                            "LOW_CONFIDENCE": "blue",
+                            "UNREADABLE": "gray",
+                        }
+                        color = color_map.get(severity, "gray")
+
+                        cat_label = {
+                            "MATH": "Calcul",
+                            "SEMANTIC": "Semantique",
+                            "SYSTEM": "Systeme",
+                        }.get(category, category)
+
+                        with st.container(border=True):
+                            st.markdown(
+                                f"**:{color}[{severity}]** · **{cat_label}**"
+                            )
+                            st.markdown(anomaly.description)
+
+        # ── Donnees brutes OCR (debug) ──
+        with st.expander("Donnees brutes OCR", expanded=False):
+            for page in extraction["pages"]:
+                st.markdown(f"**Page {page['page_number']}**")
+                if page.get("content"):
+                    st.code(page["content"], language="markdown")
+                st.divider()
+
+        # ── Export ──
+        st.divider()
+        col_dl1, col_dl2 = st.columns(2)
+        with col_dl1:
             report_json = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
             st.download_button(
-                label="📥 Télécharger le rapport JSON",
+                "Rapport d'audit (JSON)",
                 data=report_json,
-                file_name=f"{Path(filename).stem}_audit_report.json",
+                file_name=f"{Path(filename).stem}_audit.json",
                 mime="application/json",
+                use_container_width=True,
+            )
+        with col_dl2:
+            ocr_md = "\n\n---\n\n".join(
+                f"## Page {p['page_number']}\n\n{p.get('content', '')}"
+                for p in extraction["pages"]
+            )
+            st.download_button(
+                "Extraction OCR (Markdown)",
+                data=ocr_md,
+                file_name=f"{Path(filename).stem}_ocr.md",
+                mime="text/markdown",
                 use_container_width=True,
             )
 
 else:
-    st.info("👆 Uploadez un fichier PDF pour commencer")
+    st.info("Uploadez un fichier PDF pour commencer")
 
-    with st.expander("ℹ️ Comment ça marche ?"):
+    with st.expander("Comment ca marche ?"):
         st.markdown("""
-        1. **Upload** — Sélectionnez un PDF financier (P&L, Bilan, etc.)
-        2. **Extraction** — L'API Mistral OCR analyse le document
-        3. **Audit** — Les agents Gemini vérifient les calculs et la cohérence
-        4. **Résultats** — Le rapport d'audit est affiché avec les anomalies
-
-        **Pipeline :**
-        - Extraction OCR : Mistral API ✅
-        - Audit mathématique : Gemini Pro (code execution) ✅
-        - Audit sémantique : Gemini Flash Lite (texte↔tableau + orthographe) ✅
-        - Audit cross-slide : Gemini Pro (cohérence inter-pages) ✅
-        - Orchestration : Python parallèle (ThreadPoolExecutor) ✅
+        1. **Upload** — Selectionnez un PDF financier
+        2. **Un clic** — Tout le pipeline se lance automatiquement :
+           - Extraction OCR (Mistral API)
+           - Audit mathematique (Gemini — code execution)
+           - Audit semantique (Gemini — coherence texte/chiffres)
+           - Audit cross-slide (Gemini — coherence inter-pages)
+        3. **Resultats** — Rapport d'audit avec anomalies detectees
         """)

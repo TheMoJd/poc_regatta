@@ -95,4 +95,7 @@ pip-delete-this-directory.txt
 .claude/
 .claudeignore
 
+# Context docs (reference only, not needed in prod)
+context and techniques/
+
 TODO.md

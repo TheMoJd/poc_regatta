@@ -25,7 +25,11 @@ Compare systematiquement les informations qui apparaissent sur PLUSIEURS pages :
 2. Sois FACTUEL : cite les valeurs exactes trouvees sur chaque page.
 3. Les arrondis sont normaux : un ecart <= 1 (en k€) entre deux pages n'est PAS une incoherence.
 4. Les conventions comptables parentheses = negatif sont normales : (183) = -183.
-5. Des perimetres differents sont normaux si le document l'explique (ex: CYT = 5 premiers mois vs FY = annee complete). Ne signale PAS ce type de difference comme incoherence.
+5. Des perimetres differents sont normaux et NE SONT PAS des incoherences. Exemples :
+   - CYT (cumul year-to-date) vs FY (annee complete) : les chiffres CYT couvrent une sous-periode, ils sont naturellement inferieurs.
+   - "P&L combine" (agregation de plusieurs entites) vs "P&L analytique" (une seule entite ou un sous-perimetre) : les totaux different car le perimetre n'est pas le meme.
+   - Tableaux portant sur des entites differentes (Groupe vs filiale, France vs International).
+   Avant de signaler un ecart de chiffres entre deux pages, verifie si les tableaux portent sur le MEME perimetre. Si les titres, sous-titres ou en-tetes indiquent des perimetres differents, ce n'est PAS une incoherence.
 6. Si une colonne "variation" ou "%" differe entre pages, c'est souvent un arrondi. Ne signale que si l'ecart est significatif (> 5pp).
 7. Ne signale RIEN si tout est coherent. Une liste vide est une reponse valide.
 """
