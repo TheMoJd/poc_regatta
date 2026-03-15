@@ -79,13 +79,13 @@ print("__AUDIT_JSON__")
 print(json.dumps(result, ensure_ascii=False))
 ```
 
-Structure de `verifications` (liste de dicts) :
+Structure de `verifications` (liste de dicts) — **UNIQUEMENT les FAIL** (ne PAS inclure les PASS, ca gaspille des tokens) :
 - `ligne` : nom de la ligne/colonne verifiee (str)
 - `calcul` : expression du calcul effectue (str)
 - `attendu` : valeur calculee (float)
 - `affiche` : valeur affichee dans le tableau (float)
-- `statut` : "PASS" ou "FAIL"
-- `ecart` : description de l'ecart si FAIL, null si PASS
+- `statut` : "FAIL"
+- `ecart` : description de l'ecart
 
 Structure de `info` (liste de dicts) :
 - `ligne` : nom de la ligne (str)

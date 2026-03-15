@@ -204,8 +204,11 @@ if uploaded_file:
                         main_desc = parts[0]
                         details = parts[1]
 
+                    is_error = anomaly.severity == "CRITICAL"
+                    color = "red" if is_error else "orange"
+                    label = "Erreur" if is_error else "A verifier"
                     st.markdown(
-                        f"**:orange[CROSS-REF]** · `{pages_display}`"
+                        f"**:{color}[{label}]** · `{pages_display}`"
                     )
                     st.markdown(main_desc)
                     if details:
@@ -233,27 +236,12 @@ if uploaded_file:
                     st.success("Aucune anomalie")
                 else:
                     for anomaly in page_result.anomalies:
-                        severity = anomaly.severity
-                        category = anomaly.category
-
-                        color_map = {
-                            "CRITICAL": "red",
-                            "HIGH": "orange",
-                            "LOW_CONFIDENCE": "blue",
-                            "UNREADABLE": "gray",
-                        }
-                        color = color_map.get(severity, "gray")
-
-                        cat_label = {
-                            "MATH": "Calcul",
-                            "SEMANTIC": "Semantique",
-                            "SYSTEM": "Systeme",
-                        }.get(category, category)
+                        is_error = anomaly.severity == "CRITICAL"
+                        color = "red" if is_error else "orange"
+                        label = "Erreur" if is_error else "A verifier"
 
                         with st.container(border=True):
-                            st.markdown(
-                                f"**:{color}[{severity}]** · **{cat_label}**"
-                            )
+                            st.markdown(f"**:{color}[{label}]**")
                             st.markdown(anomaly.description)
 
         # ── Donnees brutes OCR (debug) ──

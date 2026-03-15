@@ -32,6 +32,7 @@ Compare systematiquement les informations qui apparaissent sur PLUSIEURS pages :
    Avant de signaler un ecart de chiffres entre deux pages, verifie si les tableaux portent sur le MEME perimetre. Si les titres, sous-titres ou en-tetes indiquent des perimetres differents, ce n'est PAS une incoherence.
 6. Si une colonne "variation" ou "%" differe entre pages, c'est souvent un arrondi. Ne signale que si l'ecart est significatif (> 5pp).
 7. Ne signale RIEN si tout est coherent. Une liste vide est une reponse valide.
+8. Sois CONCIS : le champ `description` doit faire 1 phrase courte (< 120 caracteres). Mets les valeurs factuelles (chiffres par page) dans le champ `details`.
 """
 
 CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE = """Voici le document financier complet (toutes les pages issues de l'OCR).

@@ -381,9 +381,9 @@ class MathsAuditor:
 
         errors = []
 
-        # Vérifications FAIL
+        # Vérifications (seuls les FAIL sont attendus dans la sortie)
         for v in data.get("verifications", []):
-            if v.get("statut", "").upper() == "FAIL":
+            if v.get("statut", "").upper() != "PASS":  # Skip PASS residuels si le modele en envoie encore
                 attendu = v.get("attendu")
                 affiche = v.get("affiche")
 
@@ -427,8 +427,24 @@ class MathsAuditor:
         # Filtrer les "hors perimetre" (lignes %, colonnes variation) — ce sont des logs, pas des anomalies
         for item in data.get("info", []):
             raison = item.get("raison", "")
-            if "hors perimetre" in raison.lower() or "hors périmètre" in raison.lower():
+            raison_lower = raison.lower()
+            if "hors perimetre" in raison_lower or "hors périmètre" in raison_lower:
                 continue
+            # Filtrer les ratios vérifiés sans anomalie — logs internes, pas des anomalies
+            if "ratio" in raison_lower and ("informatif" in raison_lower or "vérifié" in raison_lower or "verifie" in raison_lower):
+                continue
+            # Ignorer les variations % avec écart <= 5pp (arrondi acceptable)
+            pct_match = re.search(
+                r'Calcul[ée]*:\s*([-\d.]+)%.*Affich[ée]*:\s*([-\d.]+)%',
+                raison,
+            )
+            if pct_match:
+                try:
+                    ecart = abs(float(pct_match.group(1)) - float(pct_match.group(2)))
+                    if ecart <= 5.0:
+                        continue
+                except ValueError:
+                    pass
             errors.append({
                 "type": "manual_review_required",
                 "description": f"{item.get('ligne', '?')} : {item.get('raison', 'à vérifier')}",

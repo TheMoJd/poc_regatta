@@ -11,10 +11,9 @@ Strategies d'annotation (par ordre de priorite) :
 1. Surlignage textuel precis — quand le texte est vectoriel dans le PDF
 2. Bordure sur images — quand le tableau est une capture d'ecran (PPTX exporte)
 
-Couleurs (par severite, sauf cross-ref qui garde sa couleur categorie) :
-- Rouge   : erreur confirmee (CRITICAL, HIGH)
-- Orange  : a verifier manuellement / non verifiable (LOW_CONFIDENCE)
-- Violet  : incoherences inter-pages (CROSS_REF)
+Couleurs (par severite uniquement) :
+- Rouge   : erreur confirmee (CRITICAL)
+- Orange  : a verifier manuellement (LOW_CONFIDENCE)
 """
 
 import logging
@@ -32,11 +31,9 @@ logger = logging.getLogger(__name__)
 
 SEVERITY_COLORS: Dict[str, Tuple[float, float, float]] = {
     "CRITICAL":       (0.94, 0.20, 0.20),  # Rouge — erreur confirmee
-    "HIGH":           (0.94, 0.20, 0.20),  # Rouge — erreur confirmee
-    "LOW_CONFIDENCE": (1.00, 0.55, 0.00),  # Orange — a verifier / non verifiable
+    "LOW_CONFIDENCE": (1.00, 0.55, 0.00),  # Orange — a verifier manuellement
 }
 
-CROSS_REF_COLOR: Tuple[float, float, float] = (0.56, 0.18, 0.89)  # Violet
 DEFAULT_COLOR: Tuple[float, float, float] = (0.50, 0.50, 0.50)    # Gris
 
 BANNER_COLORS: Dict[str, Tuple[float, float, float]] = {
@@ -101,8 +98,14 @@ class PDFAnnotator:
             )
             status = page_result.status if page_result else "CLEAN"
 
+            unmatched_math = []
             for anomaly in anomalies:
-                self._highlight_anomaly(page, anomaly)
+                count = self._highlight_anomaly_text(page, anomaly)
+                if count == 0 and anomaly.category == "MATH":
+                    unmatched_math.append(anomaly)
+
+            if unmatched_math:
+                self._fallback_border_highlight(page, unmatched_math)
 
             self._add_page_banner(page, status, len(anomalies))
 
@@ -134,61 +137,44 @@ class PDFAnnotator:
 
     @staticmethod
     def _color_for(anomaly) -> Tuple[float, float, float]:
-        """Choisit la couleur selon la severite (rouge/orange) ou la categorie (violet)."""
-        if anomaly.category == "CROSS_REF":
-            return CROSS_REF_COLOR
+        """Rouge si erreur confirmee, orange si a verifier."""
         return SEVERITY_COLORS.get(anomaly.severity, DEFAULT_COLOR)
 
-    # ── Surlignage ────────────────────────────────
+    # ── Surlignage textuel ─────────────────────────
 
-    def _highlight_anomaly(self, page: fitz.Page, anomaly) -> int:
+    def _highlight_anomaly_text(self, page: fitz.Page, anomaly) -> int:
         """
-        Surligne les search_terms d'une anomalie sur la page.
-
-        Strategie en 2 temps :
-        1. Recherche textuelle precise (texte vectoriel dans le PDF)
-        2. Fallback : bordure coloree autour des images de la page
-           (pour les tableaux colles en capture d'ecran)
-
-        Retourne le nombre d'annotations posees.
+        Tente de surligner les search_terms d'une anomalie via recherche textuelle.
+        Retourne le nombre de highlights poses (0 si aucun match).
         """
         color = self._color_for(anomaly)
         total = 0
 
-        # Strategie 1 : surlignage textuel precis
         for term in (anomaly.search_terms or []):
             rects = self._search_term(page, term)
             for rect in rects[:MAX_HIGHLIGHTS_PER_TERM]:
                 annot = page.add_highlight_annot(rect)
                 annot.set_colors(stroke=color)
                 annot.set_opacity(HIGHLIGHT_OPACITY)
+                title = "Erreur" if anomaly.severity == "CRITICAL" else "A verifier"
                 annot.set_info(
-                    title=anomaly.category,
+                    title=title,
                     content=anomaly.description,
                 )
                 annot.update()
                 total += 1
 
-        # Strategie 2 : fallback bordure sur images
-        if total == 0:
-            total = self._fallback_border_highlight(page, anomaly, color)
-
         return total
 
     # ── Fallback : bordure sur images ────────────
 
-    def _fallback_border_highlight(
-        self,
-        page: fitz.Page,
-        anomaly,
-        color: Tuple[float, float, float],
-    ) -> int:
+    def _fallback_border_highlight(self, page: fitz.Page, anomalies: list) -> int:
         """
-        Dessine une bordure coloree autour des images significatives de la page.
+        Dessine UNE bordure par image + une note PDF par anomalie espacee verticalement.
 
-        Utilise quand la recherche textuelle echoue (le tableau est une image,
-        pas du texte vectoriel). Ajoute une etiquette de categorie et une note
-        PDF cliquable avec la description complete de l'anomalie.
+        Appelée avec la liste des anomalies non-matchees par la recherche textuelle.
+        La couleur de la bordure est celle de la severite la plus haute du lot.
+        Chaque anomalie a sa propre note cliquable pour eviter les popups trop longs.
         """
         try:
             images = page.get_images(full=True)
@@ -201,6 +187,9 @@ class PDFAnnotator:
         page_area = page.rect.width * page.rect.height
         if page_area == 0:
             return 0
+
+        # Couleur bordure = severite la plus haute
+        border_color = self._worst_color(anomalies)
 
         total = 0
         for img in images:
@@ -216,29 +205,28 @@ class PDFAnnotator:
                 if (rect.width * rect.height) / page_area < MIN_IMAGE_AREA_RATIO:
                     continue
 
-                self._draw_image_border(page, rect, anomaly, color)
+                self._draw_image_border(page, rect, border_color)
+                self._add_anomaly_notes(page, rect, anomalies)
                 total += 1
 
         return total
+
+    @staticmethod
+    def _worst_color(anomalies: list) -> Tuple[float, float, float]:
+        """Rouge si au moins une erreur confirmee, sinon orange."""
+        if any(a.severity == "CRITICAL" for a in anomalies):
+            return SEVERITY_COLORS["CRITICAL"]
+        if any(a.severity == "LOW_CONFIDENCE" for a in anomalies):
+            return SEVERITY_COLORS["LOW_CONFIDENCE"]
+        return DEFAULT_COLOR
 
     def _draw_image_border(
         self,
         page: fitz.Page,
         rect: fitz.Rect,
-        anomaly,
         color: Tuple[float, float, float],
     ):
-        """
-        Dessine une bordure coloree + note PDF cliquable autour d'une image.
-
-        Resultat visuel :
-        ┌───────────────────────────┐
-        │                           │  📌 (note cliquable)
-        │   [image du tableau]      │
-        │                           │
-        └───────────────────────────┘
-        """
-        # Bordure elargie autour de l'image
+        """Dessine une bordure coloree autour d'une image."""
         border = fitz.Rect(rect)
         border.x0 -= 1
         border.y0 -= 1
@@ -253,15 +241,37 @@ class PDFAnnotator:
         )
         shape.commit(overlay=True)
 
-        # Note PDF (icone cliquable → popup avec description)
-        note_x = min(border.x1 + 4, page.rect.width - 20)
-        note_y = max(border.y0 + 2, 4)
-        annot = page.add_text_annot(
-            fitz.Point(note_x, note_y),
-            anomaly.description,
-        )
-        annot.set_colors(stroke=color)
-        annot.update()
+    def _add_anomaly_notes(
+        self,
+        page: fitz.Page,
+        rect: fitz.Rect,
+        anomalies: list,
+    ):
+        """
+        Place une note PDF par anomalie, espacees verticalement le long du bord droit.
+
+        Resultat visuel :
+        ┌───────────────────────────┐
+        │                           │  📌 Erreur 1
+        │   [image du tableau]      │  📌 Erreur 2
+        │                           │  📌 Erreur 3
+        └───────────────────────────┘
+        """
+        note_x = min(rect.x1 + 5, page.rect.width - 20)
+        available_h = max(rect.height, 40)
+        spacing = min(available_h / max(len(anomalies), 1), 25)
+
+        for i, anomaly in enumerate(anomalies):
+            note_y = rect.y0 + 2 + i * spacing
+            # Ne pas deborder sous la page
+            note_y = min(note_y, page.rect.height - 20)
+
+            color = self._color_for(anomaly)
+            prefix = "Erreur" if anomaly.severity == "CRITICAL" else "A verifier"
+            label = f"[{prefix}] {anomaly.description}"
+            annot = page.add_text_annot(fitz.Point(note_x, note_y), label)
+            annot.set_colors(stroke=color)
+            annot.update()
 
     def _search_term(self, page: fitz.Page, term: str) -> list:
         """Cherche un terme sur une page en essayant plusieurs variantes."""

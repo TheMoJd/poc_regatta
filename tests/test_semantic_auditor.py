@@ -107,7 +107,7 @@ class TestParseResponseJson:
         findings = auditor_instance._parse_response_json(raw)
         assert len(findings) == 1
         assert findings[0]["type"] == "spelling_error"
-        assert findings[0]["severity"] == "medium"
+        assert findings[0]["severity"] == "high"
         assert "vertures" in findings[0]["description"]
         assert "ouvertures" in findings[0]["description"]
 

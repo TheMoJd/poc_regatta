@@ -335,11 +335,14 @@ class AuditOrchestrator:
         for finding in result.findings:
             pages = finding.get("pages", [])
             context = ",".join(f"page{p}" for p in pages) if pages else result.document_id
+            desc = finding.get("description", "Incohérence inter-pages")
+            details = finding.get("details", "")
+            full_desc = f"{desc} — {details}" if details else desc
             anomalies.append(Anomaly(
                 id=self._next_error_id(),
                 category="CROSS_REF",
-                severity="HIGH",
-                description=finding.get("description", "Incohérence inter-pages"),
+                severity="CRITICAL",
+                description=full_desc,
                 context=context,
                 page_number=pages[0] if pages else 0,
                 search_terms=self._extract_cross_slide_terms(finding),
@@ -366,7 +369,7 @@ class AuditOrchestrator:
         page_num = self._page_num_from_context(result.table_id)
         anomalies = []
         for error in result.errors_found:
-            severity_map = {"high": "CRITICAL", "medium": "HIGH", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
+            severity_map = {"high": "CRITICAL", "medium": "LOW_CONFIDENCE", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
             search_terms = []
             affiche = error.get("affiche")
             if affiche is not None:
@@ -376,12 +379,28 @@ class AuditOrchestrator:
             anomalies.append(Anomaly(
                 id=self._next_error_id(),
                 category="MATH",
-                severity=severity_map.get(error.get("severity", "high"), "HIGH"),
+                severity=severity_map.get(error.get("severity", "high"), "CRITICAL"),
                 description=error.get("description", "Erreur de calcul"),
                 context=result.table_id,
                 page_number=page_num,
                 search_terms=search_terms,
             ))
+
+        # Compresser les anomalies n.a. du même tableau en une seule
+        na = [a for a in anomalies if "n.a." in a.description.lower() and a.severity == "LOW_CONFIDENCE"]
+        if len(na) > 1:
+            others = [a for a in anomalies if a not in na]
+            merged = Anomaly(
+                id=na[0].id,
+                category="MATH",
+                severity="LOW_CONFIDENCE",
+                description=f"{len(na)} valeurs n.a. a verifier manuellement",
+                context=result.table_id,
+                page_number=page_num,
+                search_terms=[],
+            )
+            anomalies = others + [merged]
+
         return anomalies
 
     def _convert_semantic_findings(self, result: SemanticAuditResult) -> List[Anomaly]:
@@ -393,7 +412,7 @@ class AuditOrchestrator:
         """
         severity_map = {
             "high": "CRITICAL",
-            "medium": "HIGH",
+            "medium": "LOW_CONFIDENCE",
             "info": "LOW_CONFIDENCE",
             "low": "LOW_CONFIDENCE",
         }

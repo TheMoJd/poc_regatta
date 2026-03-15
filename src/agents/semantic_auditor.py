@@ -162,7 +162,7 @@ class SemanticAuditor:
             findings.append({
                 "type": "spelling_error",
                 "description": desc,
-                "severity": "medium",
+                "severity": "high",
                 "search_terms": [item.get("extrait", "")],
             })
 

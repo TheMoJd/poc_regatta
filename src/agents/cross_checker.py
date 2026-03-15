@@ -30,13 +30,14 @@ logger = logging.getLogger(__name__)
 
 class Incoherence(BaseModel):
     description: str = Field(
-        description="Description claire de l'incohérence détectée entre les pages"
+        description="Resume court de l'incoherence (1 phrase, < 120 caracteres)",
+        max_length=150,
     )
     pages: List[int] = Field(
         description="Numéros des pages concernées"
     )
     details: str = Field(
-        description="Détail factuel : ce qui est affiché sur chaque page"
+        description="Valeurs factuelles comparees (ex: 'Page 1: 344 k€, Page 5: 569 k€')"
     )
 
 
