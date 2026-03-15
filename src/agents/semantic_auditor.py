@@ -136,6 +136,7 @@ class SemanticAuditor:
                     "type": "coherence_error",
                     "description": desc,
                     "severity": "high",
+                    "search_terms": [item.get("valeur_texte", "")],
                 })
             elif statut == "INFO":
                 desc = (
@@ -147,6 +148,7 @@ class SemanticAuditor:
                     "type": "coherence_unverifiable",
                     "description": desc,
                     "severity": "info",
+                    "search_terms": [item.get("valeur_texte", "")],
                 })
             # PASS → pas d'anomalie
 
@@ -161,6 +163,7 @@ class SemanticAuditor:
                 "type": "spelling_error",
                 "description": desc,
                 "severity": "medium",
+                "search_terms": [item.get("extrait", "")],
             })
 
         return findings

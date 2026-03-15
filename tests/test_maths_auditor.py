@@ -386,12 +386,12 @@ class TestAuditTable:
 
         mock_client.models.generate_content.assert_called_once()
         call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs["model"] == "gemini-2.5-flash"
+        assert call_kwargs.kwargs["model"] == "gemini-2.5-pro"
 
-    def test_table_markdown_in_prompt(
+    def test_table_data_in_prompt(
         self, mock_auditor, pl_correct_md, mock_gemini_response_correct
     ):
-        """Verifie que le markdown du tableau est inclus dans le prompt."""
+        """Verifie que les donnees parsees du tableau sont incluses dans le prompt."""
         auditor, mock_client = mock_auditor
         mock_client.models.generate_content.return_value = mock_gemini_response_correct
 
@@ -399,7 +399,10 @@ class TestAuditTable:
 
         call_args = mock_client.models.generate_content.call_args
         prompt = call_args.kwargs["contents"]
-        assert "Projet Alpha" in prompt
+        # Le prompt contient les noms de lignes parsés (pas le markdown brut)
+        assert "Revenue" in prompt
+        assert "EBITDA" in prompt
+        assert "FY22" in prompt
 
     def test_default_table_id(
         self, mock_auditor, pl_correct_md, mock_gemini_response_correct

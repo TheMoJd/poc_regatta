@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from dotenv import load_dotenv
 from src.extractors.mistral_client import MistralOCRClient
 from src.core.orchestrator import AuditOrchestrator
+from src.core.pdf_annotator import PDFAnnotator
 
 load_dotenv()
 
@@ -135,12 +136,16 @@ if uploaded_file:
                     state="complete",
                 )
 
+            # Generer le PDF annote
+            annotated_pdf = PDFAnnotator().annotate(file_bytes, report)
+
             # Stocker en session
             st.session_state["extraction_result"] = extraction
             st.session_state["audit_report"] = report
             st.session_state["elapsed_ocr"] = elapsed_ocr
             st.session_state["elapsed_audit"] = elapsed_audit
             st.session_state["filename"] = uploaded_file.name
+            st.session_state["annotated_pdf"] = annotated_pdf
 
         except ValueError as e:
             st.error(f"Erreur de configuration : {e}")
@@ -265,8 +270,17 @@ if uploaded_file:
 
         # ── Export ──
         st.divider()
-        col_dl1, col_dl2 = st.columns(2)
+        col_dl1, col_dl2, col_dl3 = st.columns(3)
         with col_dl1:
+            if "annotated_pdf" in st.session_state:
+                st.download_button(
+                    "PDF Annote",
+                    data=st.session_state["annotated_pdf"],
+                    file_name=f"{Path(filename).stem}_audit.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                )
+        with col_dl2:
             report_json = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
             st.download_button(
                 "Rapport d'audit (JSON)",
@@ -275,7 +289,7 @@ if uploaded_file:
                 mime="application/json",
                 use_container_width=True,
             )
-        with col_dl2:
+        with col_dl3:
             ocr_md = "\n\n---\n\n".join(
                 f"## Page {p['page_number']}\n\n{p.get('content', '')}"
                 for p in extraction["pages"]

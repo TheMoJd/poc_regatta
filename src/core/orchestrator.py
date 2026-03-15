@@ -6,10 +6,11 @@ avec parallélisation des appels API via ThreadPoolExecutor.
 """
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -35,9 +36,18 @@ class Anomaly:
     severity: str       # "CRITICAL", "HIGH", "LOW_CONFIDENCE"
     description: str
     context: str        # ex: "page1_table1"
+    page_number: int = 0
+    search_terms: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {
+            "id": self.id,
+            "category": self.category,
+            "severity": self.severity,
+            "description": self.description,
+            "context": self.context,
+            "page_number": self.page_number,
+        }
 
 
 @dataclass
@@ -331,6 +341,8 @@ class AuditOrchestrator:
                 severity="HIGH",
                 description=finding.get("description", "Incohérence inter-pages"),
                 context=context,
+                page_number=pages[0] if pages else 0,
+                search_terms=self._extract_cross_slide_terms(finding),
             ))
         return anomalies
 
@@ -351,15 +363,24 @@ class AuditOrchestrator:
         Le MathsAuditor retourne des dicts {"type", "description", "severity"}.
         On les mappe vers le format standardisé des specs.
         """
+        page_num = self._page_num_from_context(result.table_id)
         anomalies = []
         for error in result.errors_found:
             severity_map = {"high": "CRITICAL", "medium": "HIGH", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
+            search_terms = []
+            affiche = error.get("affiche")
+            if affiche is not None:
+                search_terms.append(self._format_search_value(affiche))
+            elif error.get("ligne"):
+                search_terms.append(str(error["ligne"]))
             anomalies.append(Anomaly(
                 id=self._next_error_id(),
                 category="MATH",
                 severity=severity_map.get(error.get("severity", "high"), "HIGH"),
                 description=error.get("description", "Erreur de calcul"),
                 context=result.table_id,
+                page_number=page_num,
+                search_terms=search_terms,
             ))
         return anomalies
 
@@ -376,6 +397,7 @@ class AuditOrchestrator:
             "info": "LOW_CONFIDENCE",
             "low": "LOW_CONFIDENCE",
         }
+        page_num = self._page_num_from_context(result.page_id)
         anomalies = []
         for finding in result.findings:
             anomalies.append(Anomaly(
@@ -384,8 +406,35 @@ class AuditOrchestrator:
                 severity=severity_map.get(finding.get("severity", "medium"), "HIGH"),
                 description=finding.get("description", "Anomalie sémantique"),
                 context=result.page_id,
+                page_number=page_num,
+                search_terms=finding.get("search_terms", []),
             ))
         return anomalies
+
+    # ── Helpers localisation PDF ────────────────────
+
+    @staticmethod
+    def _page_num_from_context(context: str) -> int:
+        """Extrait le numéro de page depuis un context comme 'page1_table1'."""
+        m = re.search(r'page(\d+)', context)
+        return int(m.group(1)) if m else 0
+
+    @staticmethod
+    def _format_search_value(value) -> str:
+        """Formate une valeur numérique pour la recherche PDF (2100.0 → '2100')."""
+        if isinstance(value, float) and value == int(value):
+            return str(int(value))
+        return str(value)
+
+    @staticmethod
+    def _extract_cross_slide_terms(finding: dict) -> List[str]:
+        """Extrait les noms de KPI depuis un finding cross-slide pour le surlignage."""
+        desc = finding.get("description", "")
+        kpis = re.findall(
+            r'\b(?:EBITDA|EBIT|CA|Revenue|Marge|Résultat|Total|COGS|D&A)\b',
+            desc, re.IGNORECASE
+        )
+        return list(dict.fromkeys(kpis))[:3]
 
     # ── Construction du rapport ───────────────────
 

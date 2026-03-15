@@ -143,8 +143,8 @@ class TestAuditDocument:
         """Quand le prompt est vide, l'agent retourne un résultat vide sans appeler l'API."""
         auditor, mock_client = mock_cross_slide_auditor
 
-        # Le prompt est vide par défaut (placeholder)
-        result = auditor.audit_document("## Page 1\nContenu", "test_doc")
+        with patch("src.agents.cross_checker.CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT", ""):
+            result = auditor.audit_document("## Page 1\nContenu", "test_doc")
 
         assert result.document_id == "test_doc"
         assert result.findings == []

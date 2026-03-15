@@ -14,6 +14,7 @@ import pytest
 from src.core.utils import extract_table_markdown
 from src.agents.maths_auditor import MathsAuditResult
 from src.agents.semantic_auditor import SemanticAuditResult
+from src.agents.cross_checker import CrossSlideAuditResult
 
 
 # ══════════════════════════════════════════════
@@ -140,17 +141,28 @@ def mock_orchestrator():
     }):
         with patch("src.core.orchestrator.MistralOCRClient") as MockOCR, \
              patch("src.core.orchestrator.MathsAuditor") as MockMaths, \
-             patch("src.core.orchestrator.SemanticAuditor") as MockSemantic:
+             patch("src.core.orchestrator.SemanticAuditor") as MockSemantic, \
+             patch("src.core.orchestrator.CrossSlideAuditor") as MockCrossSlide:
 
             mock_ocr = MagicMock()
             mock_maths = MagicMock()
             mock_semantic = MagicMock()
+            mock_cross_slide = MagicMock()
             MockOCR.return_value = mock_ocr
             MockMaths.return_value = mock_maths
             MockSemantic.return_value = mock_semantic
+            MockCrossSlide.return_value = mock_cross_slide
 
             # Par défaut, le SemanticAuditor ne trouve rien
             mock_semantic.audit_page.return_value = _make_clean_semantic_result()
+
+            # Par défaut, le CrossSlideAuditor ne trouve rien
+            mock_cross_slide.audit_document.return_value = CrossSlideAuditResult(
+                document_id="test",
+                findings=[],
+                summary="Aucune incoherence",
+                raw_response="{}",
+            )
 
             from src.core.orchestrator import AuditOrchestrator
             orchestrator = AuditOrchestrator(
@@ -361,7 +373,7 @@ class TestAuditOrchestrator:
 
         # Structure d'une anomalie
         anomaly = page["anomalies"][0]
-        assert set(anomaly.keys()) == {"id", "category", "severity", "description", "context"}
+        assert set(anomaly.keys()) == {"id", "category", "severity", "description", "context", "page_number"}
 
     def test_error_ids_are_unique(self, mock_orchestrator):
         """Chaque anomalie a un id unique dans le rapport."""

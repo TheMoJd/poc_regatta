@@ -61,27 +61,166 @@ class MathsAuditor:
         self.code_execution_tool = Tool(code_execution=ToolCodeExecution())
 
     @staticmethod
-    def _detect_pct_columns(table_markdown: str) -> list[str]:
+    def _parse_value(cell: str) -> float | None:
         """
-        Pré-détecte les colonnes de variation/pourcentage depuis les headers du tableau.
-        Exécuté côté Python (fiable) pour compenser les erreurs Unicode de Gemini.
+        Parse une cellule de tableau financier en float.
+        Gère : parenthèses négatives, séparateurs de milliers, espaces insécables,
+        symboles monétaires, pourcentages.
+        """
+        if cell is None:
+            return None
+        s = str(cell).strip()
+        if s in ('', '-', 'n.a.', 'n/a', 'N/A', 'NA'):
+            return None if s in ('n.a.', 'n/a', 'N/A', 'NA') else (0.0 if s == '-' else None)
+        if s.startswith('(') and s.endswith(')'):
+            s = '-' + s[1:-1]
+        s = s.replace('\u202f', '').replace('\xa0', '').replace(' ', '')
+        s = s.replace('€', '').replace('k', '').replace('K', '')
+        s = s.replace('%', '').replace('pp', '').replace('+', '').strip()
+        if ',' in s:
+            parts = s.split(',')
+            if len(parts[-1]) == 3 and parts[-1].isdigit():
+                s = s.replace(',', '')
+            else:
+                s = s.replace(',', '.')
+        try:
+            return float(s)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _detect_pct_columns(headers: list[str]) -> list[str]:
+        """
+        Détecte les colonnes de variation/pourcentage depuis les headers.
         """
         pct_cols = []
-        for line in table_markdown.strip().split('\n'):
+        for h in headers:
+            h_lower = h.lower()
+            if (any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'pp'])
+                    or re.search(r'\d{2}[-/.]\d{2}', h)):
+                pct_cols.append(h)
+        return pct_cols
+
+    @staticmethod
+    def _is_partial_header(cells: list[str]) -> bool:
+        """
+        Détecte les lignes de headers partiels (multi-niveaux).
+        Une ligne est partielle si plus de la moitié de ses cellules sont vides.
+        Ex: |   |  |  |  | Juin-22  |   |   |   |   |   |
+        """
+        if len(cells) <= 1:
+            return False
+        non_empty = sum(1 for c in cells[1:] if c.strip())
+        return non_empty < len(cells[1:]) / 2
+
+    @classmethod
+    def _parse_table(cls, table_markdown: str) -> dict:
+        """
+        Parse un tableau Markdown en dictionnaire Python.
+        Gère les headers multi-niveaux en ignorant les lignes partielles.
+        Retourne {headers, row_order, data, pct_cols, col_groups}.
+        """
+        lines = table_markdown.strip().split('\n')
+        headers = []
+        data = {}
+        row_order = []
+
+        for line in lines:
             cells = [c.strip() for c in line.split('|') if c.strip()]
-            if len(cells) <= 1:
+            if not cells:
                 continue
             if all(set(c) <= set('- :') for c in cells):
                 continue
-            # Première ligne multi-cellules = headers
-            for h in cells[1:]:
-                h_clean = h.strip()
-                h_lower = h_clean.lower()
-                if (any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'pp'])
-                        or re.search(r'\d{2}[-/.]\d{2}', h_clean)):
-                    pct_cols.append(h_clean)
-            break
-        return pct_cols
+            if len(cells) <= 1:
+                continue
+            # P2: ignorer les headers partiels (lignes avec majorité de cellules vides)
+            if not headers and cls._is_partial_header(cells):
+                continue
+            if not headers:
+                headers = cells
+                continue
+            row_name = cells[0]
+            row_data = {}
+            for i, h in enumerate(headers[1:], 1):
+                row_data[h] = cls._parse_value(cells[i]) if i < len(cells) else None
+            data[row_name] = row_data
+            row_order.append(row_name)
+
+        col_headers = headers[1:] if headers else []
+        pct_cols = cls._detect_pct_columns(col_headers)
+        col_groups = cls._detect_col_groups(col_headers, data, row_order)
+
+        return {
+            "headers": col_headers,
+            "row_order": row_order,
+            "data": data,
+            "pct_cols": pct_cols,
+            "col_groups": col_groups,
+        }
+
+    @classmethod
+    def _detect_col_groups(
+        cls,
+        headers: list[str],
+        data: dict[str, dict],
+        row_order: list[str],
+    ) -> dict[str, list[str]]:
+        """
+        Détecte les groupes de colonnes qui se somment dans une colonne total.
+        Retourne ex: {"CYT21": ["janv.-21", ...], "Juin-22": ["SpeakEZ", ...]}
+
+        Stratégie : pour chaque colonne candidate (à partir de la 3ème),
+        tester si elle est la somme d'un groupe de colonnes consécutives à sa gauche.
+        On valide si ça matche sur au moins 3 lignes de données.
+        """
+        if len(headers) < 3:
+            return {}
+
+        col_groups = {}
+
+        # Tester chaque colonne comme potentiel total d'un groupe à sa gauche
+        for target_idx in range(2, len(headers)):
+            target_col = headers[target_idx]
+            # Déjà identifié comme pct → pas un total
+            if cls._detect_pct_columns([target_col]):
+                continue
+
+            best_group = None
+            best_score = 0
+
+            # Tester tous les groupes consécutifs se terminant juste avant target_idx
+            for start_idx in range(target_idx - 1):
+                group = headers[start_idx:target_idx]
+                # Le groupe ne doit pas contenir de colonnes pct
+                if cls._detect_pct_columns(group):
+                    continue
+                # Minimum 2 colonnes dans le groupe
+                if len(group) < 2:
+                    continue
+
+                matches = 0
+                tested = 0
+                for row_name in row_order:
+                    row = data.get(row_name, {})
+                    target_val = row.get(target_col)
+                    if target_val is None:
+                        continue
+                    group_vals = [row.get(h) for h in group]
+                    if any(v is None for v in group_vals):
+                        continue
+                    tested += 1
+                    if abs(sum(group_vals) - target_val) <= 1:
+                        matches += 1
+
+                # Valider si au moins 3 lignes testées et >80% de match
+                if tested >= 3 and matches >= tested * 0.8 and matches > best_score:
+                    best_score = matches
+                    best_group = group
+
+            if best_group:
+                col_groups[target_col] = best_group
+
+        return col_groups
 
     def audit_table(
         self, table_markdown: str, table_id: str = "table_1", max_retries: int = 4
@@ -97,20 +236,24 @@ class MathsAuditor:
         Returns:
             MathsAuditResult avec le code généré, résultats et erreurs trouvées
         """
-        # Pré-détecter les colonnes pct côté Python (fiable, pas de problème Unicode)
-        pct_cols = self._detect_pct_columns(table_markdown)
-        pct_hint = ""
-        if pct_cols:
-            pct_hint = (
-                f"\n\nATTENTION — Classification des colonnes (determinee par le systeme) :\n"
-                f"Les colonnes suivantes sont des variations/pourcentages et DOIVENT etre dans pct_cols "
-                f"(PAS dans numeric_cols) : {pct_cols}\n"
-                f"NE les inclus PAS dans numeric_cols, meme si ton code de detection ne les attrape pas."
+        # Parsing côté Python (fiable, déterministe)
+        parsed = self._parse_table(table_markdown)
+
+        col_groups_hint = ""
+        if parsed["col_groups"]:
+            col_groups_hint = (
+                f"\n\nGroupes de colonnes detectes (hint — verifie que ca correspond) :\n"
+                f"```python\ncol_groups = {repr(parsed['col_groups'])}\n```\n"
+                f"Chaque cle est une colonne total, les valeurs sont les colonnes qui la composent. "
+                f"Utilise ces groupes pour tes verifications horizontales si ils te semblent corrects."
             )
 
         user_prompt = MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
-            table_markdown=table_markdown
-        ) + pct_hint
+            headers=parsed["headers"],
+            row_order=parsed["row_order"],
+            pct_cols=parsed["pct_cols"],
+            data_dict=repr(parsed["data"]),
+        ) + col_groups_hint
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
@@ -119,13 +262,15 @@ class MathsAuditor:
                 time.sleep(wait)
 
             try:
+                # Sur les retries, monter légèrement la température pour casser le pattern
+                temp = 0.0 if attempt == 0 else 0.3
                 response = self.client.models.generate_content(
                     model=self.model_id,
                     contents=user_prompt,
                     config=GenerateContentConfig(
                         system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
                         tools=[self.code_execution_tool],
-                        temperature=0,
+                        temperature=temp,
                     ),
                 )
             except Exception as api_err:
@@ -259,6 +404,8 @@ class MathsAuditor:
                             f"valeurs absolues cohérentes)"
                         ),
                         "severity": "info",
+                        "affiche": affiche,
+                        "ligne": v.get("ligne", ""),
                     })
                     continue
 
@@ -272,6 +419,8 @@ class MathsAuditor:
                     "type": "calculation_error",
                     "description": desc,
                     "severity": "high",
+                    "affiche": affiche,
+                    "ligne": v.get("ligne", ""),
                 })
 
         # Valeurs INFO : ne garder que les items pertinents
@@ -284,6 +433,7 @@ class MathsAuditor:
                 "type": "manual_review_required",
                 "description": f"{item.get('ligne', '?')} : {item.get('raison', 'à vérifier')}",
                 "severity": "info",
+                "ligne": item.get("ligne", ""),
             })
 
         return errors
