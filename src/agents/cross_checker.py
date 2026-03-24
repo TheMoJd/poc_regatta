@@ -7,6 +7,7 @@ Un seul appel API sur l'intégralité du markdown issu de l'OCR.
 import json
 import logging
 import os
+import random
 import time
 from dataclasses import dataclass
 from typing import List, Optional
@@ -80,7 +81,7 @@ class CrossSlideAuditor:
         self.model_id = "gemini-2.5-pro"
 
     def audit_document(
-        self, full_markdown: str, document_id: str = "document", max_retries: int = 3
+        self, full_markdown: str, document_id: str = "document", max_retries: int = 4
     ) -> CrossSlideAuditResult:
         """
         Audite la cohérence inter-pages d'un document complet.
@@ -109,8 +110,10 @@ class CrossSlideAuditor:
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
-                wait = min(2 ** attempt, 30)
-                logger.warning("🔄 Retry %d/%d pour %s (attente %ds)", attempt, max_retries, document_id, wait)
+                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
+                jitter = random.uniform(0, base_wait * 0.5)
+                wait = base_wait + jitter
+                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, document_id, wait)
                 time.sleep(wait)
 
             try:

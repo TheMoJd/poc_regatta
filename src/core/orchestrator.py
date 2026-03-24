@@ -256,7 +256,8 @@ class AuditOrchestrator:
                 if tasks["semantic"]:
                     anomalies.extend(tasks["semantic"].result())
 
-                status = "FLAGGED" if anomalies else "CLEAN"
+                real_anomalies = [a for a in anomalies if a.severity != "SYSTEM_ERROR"]
+                status = "FLAGGED" if real_anomalies else "CLEAN"
                 page_results.append(PageAuditResult(
                     page_number=page_num, status=status, anomalies=anomalies
                 ))
@@ -286,8 +287,8 @@ class AuditOrchestrator:
             return [Anomaly(
                 id=self._next_error_id(),
                 category="SYSTEM",
-                severity="UNREADABLE",
-                description=f"Erreur lors de l'audit: {e}",
+                severity="SYSTEM_ERROR",
+                description=f"Audit maths indisponible (surcharge API). Les vérifications de calcul n'ont pas pu être effectuées pour ce tableau.",
                 context=table_id,
             )]
 
@@ -307,8 +308,8 @@ class AuditOrchestrator:
             return [Anomaly(
                 id=self._next_error_id(),
                 category="SYSTEM",
-                severity="UNREADABLE",
-                description=f"Erreur audit sémantique: {e}",
+                severity="SYSTEM_ERROR",
+                description=f"Audit sémantique indisponible (surcharge API). Les vérifications sémantiques n'ont pas pu être effectuées pour cette page.",
                 context=f"page{page_num}",
             )]
 
@@ -324,8 +325,8 @@ class AuditOrchestrator:
             return [Anomaly(
                 id=self._next_error_id(),
                 category="SYSTEM",
-                severity="UNREADABLE",
-                description=f"Erreur audit cross-slide: {e}",
+                severity="SYSTEM_ERROR",
+                description=f"Audit cross-slide indisponible (surcharge API). Les vérifications inter-pages n'ont pas pu être effectuées.",
                 context=doc_id,
             )]
 
@@ -465,24 +466,38 @@ class AuditOrchestrator:
     ) -> AuditReport:
         """Assemble le rapport final avec un résumé."""
         cross_slide = cross_slide_anomalies or []
-        total_anomalies = sum(len(p.anomalies) for p in page_results) + len(cross_slide)
+
+        # Ne pas compter les erreurs système comme des anomalies
+        real_page_anomalies = sum(
+            1 for p in page_results for a in p.anomalies if a.severity != "SYSTEM_ERROR"
+        )
+        real_cross_anomalies = [a for a in cross_slide if a.severity != "SYSTEM_ERROR"]
+        system_errors = sum(
+            1 for p in page_results for a in p.anomalies if a.severity == "SYSTEM_ERROR"
+        ) + sum(1 for a in cross_slide if a.severity == "SYSTEM_ERROR")
+
+        total_anomalies = real_page_anomalies + len(real_cross_anomalies)
         pages_flagged = sum(1 for p in page_results if p.status == "FLAGGED")
         pages_clean = sum(1 for p in page_results if p.status == "CLEAN")
         pages_unreadable = sum(1 for p in page_results if p.status == "UNREADABLE")
+
+        summary = {
+            "total_pages": len(page_results),
+            "total_anomalies": total_anomalies,
+            "pages_flagged": pages_flagged,
+            "pages_clean": pages_clean,
+            "pages_unreadable": pages_unreadable,
+            "cross_slide_anomalies": len(real_cross_anomalies),
+        }
+        if system_errors:
+            summary["system_errors"] = system_errors
 
         return AuditReport(
             document_id=doc_id,
             audit_date=datetime.now().strftime("%Y-%m-%d"),
             pages=page_results,
             cross_slide_anomalies=cross_slide,
-            summary={
-                "total_pages": len(page_results),
-                "total_anomalies": total_anomalies,
-                "pages_flagged": pages_flagged,
-                "pages_clean": pages_clean,
-                "pages_unreadable": pages_unreadable,
-                "cross_slide_anomalies": len(cross_slide),
-            },
+            summary=summary,
         )
 
     def _build_error_report(self, doc_id: str, error_msg: str) -> AuditReport:

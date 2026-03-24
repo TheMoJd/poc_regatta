@@ -1,43 +1,73 @@
-# FINANCIAL AUDIT POC - CLAUDE INSTRUCTIONS
+# CLAUDE.md
 
-## Project Architecture: MAKER (Hybrid)
-We are building a Financial Audit POC using a Micro-Agent architecture. L'idee est une appli en prod digne d'un SAAS a succes mondiale dans le domaine de la finance.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Role
-You are a Senior AI Engineer who builds code for a successful international SAAS.
+## What This Project Is
 
-- **Extraction Layer:** Mistral OCR API (Input: PDF -> Output: Markdown).
-- **Reasoning Layer:** Google Gemini 2.5 Pro (Input: Markdown -> Output: Audit Report).
-- **Orchestration:** Python (Parallel Logic — ThreadPoolExecutor, max 10 workers).
-- **Frontend:** Streamlit.
-- **Deployment:** Render (free tier, render.yaml config).
+Financial Audit POC — a Streamlit app that takes a PDF, runs OCR via Mistral API, then audits the extracted content with 3 parallel Gemini agents (maths, semantic, cross-slide). Target: production-grade SaaS quality for the finance domain.
 
-## Agents implemented
-- **Agent A (MathsAuditor):** Gemini 2.5 Pro with code execution — generates Python to verify sums. Structured JSON output.
-- **Agent B (SemanticAuditor):** Gemini 2.5 Pro — text/number coherence + spelling. Structured JSON output.
-- **Agent C (CrossSlideAuditor):** Gemini 2.5 Pro — cross-page coherence (KPIs, labels, dates). Pydantic structured output via `response_json_schema`.
+## Commands
 
-## Tech Stack & Constraints
-- **Language:** Python 3.10+
-- **APIs:** `mistralai` (OCR), `google-genai` (Gemini).
-- **UI:** `streamlit`.
-- **PDF Handling:** `pymupdf` (fitz) ONLY for converting PDF pages to images for the API.
-- **Output:** Textual Audit Report (JSON/Markdown).
-- **Structured Output:** Pydantic models + `response_mime_type="application/json"` + `response_json_schema`.
+```bash
+# Run the Streamlit app
+streamlit run src/app.py
 
-## Coding Guidelines
-1. **Stateless Agents:** Each agent in `src/agents/` must be a pure function or a simple class that takes `(context, data)` and returns `(analysis, flags)`.
-2. **No Mocking (unless asked):** We want to call real APIs.
-3. **Error Handling:** If Mistral fails, the Router agent must flag the page as "UNREADABLE" (Purple Code), do not hallucinate data.
-4. **Testing:** Write `pytest` tests for each agent using sample Markdown data (do not call APIs in tests, mock responses there).
+# Run all tests (mocked API calls)
+pytest
 
-## App Flow
-- Single-step: Upload PDF → one click → OCR + Audit (all 3 agents in parallel) → Results displayed.
-- Image detection enabled by default in OCR.
-- Cross-slide section always visible (shows "no issues" or findings).
-- Export: JSON report + OCR Markdown.
+# Run a single test file
+pytest tests/test_maths_auditor.py
+
+# Run a single test by name
+pytest tests/test_maths_auditor.py -k "test_name"
+
+# Run the CLI extraction demo (not the main app)
+python src/main.py
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+## Architecture
+
+**Pipeline flow:** PDF → Mistral OCR → Markdown → 3 Gemini agents in parallel → AuditReport → Streamlit UI + annotated PDF export.
+
+### Layers
+
+- **Extraction:** `src/extractors/mistral_client.py` — Mistral OCR API. Converts PDF pages to images via `pymupdf` (fitz), sends to Mistral, returns structured dict with pages/tables/images.
+- **Agents** (`src/agents/`): Each agent is a class with a single public method. They call Gemini 2.5 Pro and return structured dataclass results.
+  - `maths_auditor.py` — Uses Gemini **code execution** to generate and run Python that verifies table sums. Returns `MathsAuditResult`.
+  - `semantic_auditor.py` — Text/number coherence + spelling. Returns `SemanticAuditResult` (JSON structured output).
+  - `cross_checker.py` — Cross-page coherence (KPIs, labels, dates). Returns `CrossSlideAuditResult` (Pydantic schema via `response_json_schema`).
+- **Orchestrator:** `src/core/orchestrator.py` — Submits all agent calls to a `ThreadPoolExecutor` (max 10 workers), collects results into `AuditReport` dataclass. Also defines the output dataclasses (`Anomaly`, `PageAuditResult`, `AuditReport`).
+- **PDF Annotator:** `src/core/pdf_annotator.py` — Highlights anomalies on the original PDF using pymupdf based on `search_terms` in each `Anomaly`.
+- **Prompts:** `src/prompts/` — System and user prompt templates for each agent. Imported by agents.
+- **UI:** `src/app.py` (main Streamlit page) + `src/pages/` (per-agent detail pages).
+
+### Structured Output Pattern
+
+All agents use Gemini structured output: `response_mime_type="application/json"` + `response_json_schema` (from Pydantic models). The MathsAuditor additionally uses `ToolCodeExecution` for server-side Python execution.
+
+## API Keys
+
+Required in `.env` (never committed):
+- `MISTRAL_API_KEY` — for OCR extraction
+- `GEMINI_API_KEY` — for all 3 audit agents
+
+## Testing
+
+Tests use `pytest` with mocked Gemini responses (see `tests/conftest.py`). Fixtures are Markdown files in `tests/fixtures/`. The mock factory `build_gemini_response()` replicates Gemini's multi-part response structure (text + executable_code + code_execution_result).
+
+To test against real APIs, use `tests/test_maths_auditor_integration.py` (requires real API keys).
+
+## Deployment
+
+Deployed on Render (free tier) via `render.yaml`. Start command: `streamlit run src/app.py`.
 
 ## Critical Rules
-- **DO NOT** try to implement OCR with Tesseract or PyPDF2. Use Mistral API.
-- **DO NOT** calculate sums yourself. Write Python code that asserts the sums.
-- **Privacy:** Never commit API Keys. Use `.env` file.
+
+- **OCR:** Use Mistral API only. Never Tesseract or PyPDF2.
+- **Math verification:** Agents must generate Python code that asserts sums — never calculate sums directly.
+- **PDF images:** Use `pymupdf` (fitz) only for converting PDF pages to images.
+- **Agents must be stateless:** Pure function or simple class taking `(context, data)` → `(analysis, flags)`.
+- **Error handling:** If Mistral fails, flag the page as "UNREADABLE" (Purple Code), do not hallucinate.

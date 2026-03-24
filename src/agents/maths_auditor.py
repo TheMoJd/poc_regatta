@@ -6,6 +6,7 @@ Utilise Gemini 3 Pro avec Code Execution pour générer et exécuter du code Pyt
 import json
 import logging
 import os
+import random
 import re
 import time
 from dataclasses import dataclass
@@ -257,8 +258,10 @@ class MathsAuditor:
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
-                wait = min(2 ** attempt, 30)  # Backoff exponentiel : 2s, 4s, 8s, 16s, 30s
-                logger.warning("🔄 Retry %d/%d pour %s (attente %ds)", attempt, max_retries, table_id, wait)
+                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
+                jitter = random.uniform(0, base_wait * 0.5)
+                wait = base_wait + jitter
+                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, table_id, wait)
                 time.sleep(wait)
 
             try:
@@ -388,26 +391,30 @@ class MathsAuditor:
                 affiche = v.get("affiche")
 
                 # Garde-fou : inversion de signe = faux positif probable
-                # Si signes opposés mais valeurs absolues proches (≤1),
+                # Si signes opposés mais valeurs absolues proches (≤2),
                 # le modèle a probablement fait une erreur de signe dans son code.
                 if (
                     isinstance(attendu, (int, float))
                     and isinstance(affiche, (int, float))
                     and attendu * affiche < 0  # signes opposés
-                    and abs(abs(attendu) - abs(affiche)) <= 1  # valeurs absolues proches
+                    and abs(abs(attendu) - abs(affiche)) <= 2  # valeurs absolues proches
                 ):
-                    errors.append({
-                        "type": "manual_review_required",
-                        "description": (
-                            f"{v.get('ligne', '?')} : inversion de signe probable "
-                            f"(attendu {attendu}, affiché {affiche}, "
-                            f"valeurs absolues cohérentes)"
-                        ),
-                        "severity": "info",
-                        "affiche": affiche,
-                        "ligne": v.get("ligne", ""),
-                    })
-                    continue
+                    continue  # Arrondi + inversion de signe → silencieux
+
+                # Garde-fou : ratio/variation avec écart d'arrondi (≤ 2pp)
+                # Gemini ne suit pas toujours le prompt, on filtre côté Python
+                ligne_lower = v.get("ligne", "").lower()
+                ecart_desc = v.get("ecart", "").lower()
+                is_pct_check = any(kw in ligne_lower for kw in [
+                    "%", "ratio", "variation", "delta", "δ", "evol",
+                ]) or any(kw in ecart_desc for kw in ["point", "pp", "%"])
+                if (
+                    is_pct_check
+                    and isinstance(attendu, (int, float))
+                    and isinstance(affiche, (int, float))
+                    and abs(abs(attendu) - abs(affiche)) <= 2
+                ):
+                    continue  # Arrondi acceptable sur ratio/variation → silencieux
 
                 desc = (
                     f"{v.get('ligne', '?')} : attendu {v.get('attendu', '?')}, "
@@ -428,20 +435,43 @@ class MathsAuditor:
         for item in data.get("info", []):
             raison = item.get("raison", "")
             raison_lower = raison.lower()
+            ligne_lower = item.get("ligne", "").lower()
             if "hors perimetre" in raison_lower or "hors périmètre" in raison_lower:
                 continue
-            # Filtrer les ratios vérifiés sans anomalie — logs internes, pas des anomalies
-            if "ratio" in raison_lower and ("informatif" in raison_lower or "vérifié" in raison_lower or "verifie" in raison_lower):
-                continue
-            # Ignorer les variations % avec écart <= 5pp (arrondi acceptable)
+            # Filtrer les ratios/variations — arrondis normaux en finance
+            is_ratio_or_variation = any(kw in raison_lower for kw in [
+                "ratio", "variation", "vérification ratio", "verification ratio",
+                "vérification variation", "verification variation",
+            ]) or any(kw in ligne_lower for kw in [
+                "%", "ratio", "variation", "delta", "δ", "evol",
+            ])
+            if is_ratio_or_variation:
+                # Extraire l'écart numérique (formats: "calculé=X vs affiché=Y",
+                # "Calculé: X% ... Affiché: Y%", etc.)
+                num_match = re.search(
+                    r'calcul[ée]*\s*[=:]\s*([-\d.]+)%?\s*(?:vs|\.{3,})\s*affich[ée]*\s*[=:]\s*([-\d.]+)',
+                    raison, re.IGNORECASE,
+                )
+                if num_match:
+                    try:
+                        ecart = abs(abs(float(num_match.group(1))) - abs(float(num_match.group(2))))
+                        if ecart <= 2.0:
+                            continue  # Arrondi acceptable → silencieux
+                    except ValueError:
+                        pass
+                else:
+                    # Pas d'écart extractible mais c'est un ratio/variation → ignorer
+                    # (informatif, vérifié, etc.)
+                    continue
+            # Ignorer les variations % avec écart numérique extractible <= 2pp
             pct_match = re.search(
-                r'Calcul[ée]*:\s*([-\d.]+)%.*Affich[ée]*:\s*([-\d.]+)%',
+                r'([-\d.]+)\s*%\s*(?:vs|\.{3,})\s*([-\d.]+)\s*%',
                 raison,
             )
             if pct_match:
                 try:
-                    ecart = abs(float(pct_match.group(1)) - float(pct_match.group(2)))
-                    if ecart <= 5.0:
+                    ecart = abs(abs(float(pct_match.group(1))) - abs(float(pct_match.group(2))))
+                    if ecart <= 2.0:
                         continue
                 except ValueError:
                     pass

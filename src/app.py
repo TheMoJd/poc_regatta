@@ -180,10 +180,16 @@ if uploaded_file:
 
         # Banniere globale
         elapsed_total = elapsed_ocr + elapsed_audit
-        if total_anomalies == 0:
+        system_errors = summary.get("system_errors", 0)
+        if total_anomalies == 0 and system_errors == 0:
             st.success(f"Aucune anomalie detectee — Audit complet en {elapsed_total:.1f}s")
+        elif total_anomalies == 0 and system_errors > 0:
+            st.info(f"Aucune anomalie detectee — {system_errors} agent(s) temporairement indisponible(s) (surcharge API). Relancez l'audit pour completer les verifications.")
         else:
-            st.warning(f"{total_anomalies} anomalie(s) detectee(s) — Audit complet en {elapsed_total:.1f}s")
+            msg = f"{total_anomalies} anomalie(s) detectee(s) — Audit complet en {elapsed_total:.1f}s"
+            if system_errors > 0:
+                msg += f" ({system_errors} agent(s) indisponible(s))"
+            st.warning(msg)
 
         # ── Cross-slide (toujours visible) ──
         st.divider()
@@ -192,27 +198,30 @@ if uploaded_file:
         if hasattr(report, "cross_slide_anomalies") and report.cross_slide_anomalies:
             for anomaly in report.cross_slide_anomalies:
                 with st.container(border=True):
-                    # Parser pages depuis le context (format: "page1,page3")
-                    pages_display = anomaly.context.replace("page", "p.")
+                    if anomaly.severity == "SYSTEM_ERROR":
+                        st.info(anomaly.description)
+                    else:
+                        # Parser pages depuis le context (format: "page1,page3")
+                        pages_display = anomaly.context.replace("page", "p.")
 
-                    # Separer description et details (format: "desc (pages X) — details")
-                    desc = anomaly.description
-                    main_desc = desc
-                    details = ""
-                    if " — " in desc:
-                        parts = desc.split(" — ", 1)
-                        main_desc = parts[0]
-                        details = parts[1]
+                        # Separer description et details (format: "desc (pages X) — details")
+                        desc = anomaly.description
+                        main_desc = desc
+                        details = ""
+                        if " — " in desc:
+                            parts = desc.split(" — ", 1)
+                            main_desc = parts[0]
+                            details = parts[1]
 
-                    is_error = anomaly.severity == "CRITICAL"
-                    color = "red" if is_error else "orange"
-                    label = "Erreur" if is_error else "A verifier"
-                    st.markdown(
-                        f"**:{color}[{label}]** · `{pages_display}`"
-                    )
-                    st.markdown(main_desc)
-                    if details:
-                        st.caption(details)
+                        is_error = anomaly.severity == "CRITICAL"
+                        color = "red" if is_error else "orange"
+                        label = "Erreur" if is_error else "A verifier"
+                        st.markdown(
+                            f"**:{color}[{label}]** · `{pages_display}`"
+                        )
+                        st.markdown(main_desc)
+                        if details:
+                            st.caption(details)
         else:
             st.success("Aucune incoherence detectee entre les pages")
 
@@ -236,13 +245,15 @@ if uploaded_file:
                     st.success("Aucune anomalie")
                 else:
                     for anomaly in page_result.anomalies:
-                        is_error = anomaly.severity == "CRITICAL"
-                        color = "red" if is_error else "orange"
-                        label = "Erreur" if is_error else "A verifier"
-
                         with st.container(border=True):
-                            st.markdown(f"**:{color}[{label}]**")
-                            st.markdown(anomaly.description)
+                            if anomaly.severity == "SYSTEM_ERROR":
+                                st.info(anomaly.description)
+                            else:
+                                is_error = anomaly.severity == "CRITICAL"
+                                color = "red" if is_error else "orange"
+                                label = "Erreur" if is_error else "A verifier"
+                                st.markdown(f"**:{color}[{label}]**")
+                                st.markdown(anomaly.description)
 
         # ── Donnees brutes OCR (debug) ──
         with st.expander("Donnees brutes OCR", expanded=False):

@@ -6,6 +6,7 @@ Utilise Gemini Flash Lite (sans code execution) pour l'analyse sémantique.
 import json
 import logging
 import os
+import random
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -43,10 +44,10 @@ class SemanticAuditor:
             raise ValueError("GEMINI_API_KEY non trouvée dans l'environnement")
 
         self.client = genai.Client(api_key=self.api_key)
-        self.model_id = "gemini-3.1-flash-lite-preview"
+        self.model_id = "gemini-2.5-flash"
 
     def audit_page(
-        self, page_markdown: str, page_id: str = "page_1", max_retries: int = 3
+        self, page_markdown: str, page_id: str = "page_1", max_retries: int = 4
     ) -> SemanticAuditResult:
         """
         Audite une page complète (texte narratif + tableaux).
@@ -65,8 +66,10 @@ class SemanticAuditor:
 
         for attempt in range(1 + max_retries):
             if attempt > 0:
-                wait = min(2 ** attempt, 30)
-                logger.warning("🔄 Retry %d/%d pour %s (attente %ds)", attempt, max_retries, page_id, wait)
+                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
+                jitter = random.uniform(0, base_wait * 0.5)
+                wait = base_wait + jitter
+                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, page_id, wait)
                 time.sleep(wait)
 
             try:
