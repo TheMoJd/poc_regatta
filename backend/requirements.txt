@@ -14,11 +14,13 @@ flower>=2.0.0
 # Auth
 python-jose[cryptography]>=3.3.0
 passlib[bcrypt]>=1.7.0
+bcrypt>=4.0.0,<4.1.0
 
 # Storage (S3-compatible)
 boto3>=1.34.0
 
-# Pydantic settings
+# Pydantic settings + email validation
+pydantic[email]>=2.0.0
 pydantic-settings>=2.0.0
 
 # SDK Google Generative AI (Gemini)
