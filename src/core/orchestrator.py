@@ -372,11 +372,14 @@ class AuditOrchestrator:
         for error in result.errors_found:
             severity_map = {"high": "CRITICAL", "medium": "LOW_CONFIDENCE", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
             search_terms = []
+            ligne = error.get("ligne", "")
             affiche = error.get("affiche")
+            # Priorité 1 : nom de la ligne (cible le tableau, pas le texte narratif)
+            if ligne:
+                search_terms.append(str(ligne))
+            # Priorité 2 : valeur affichée (fallback si le nom de ligne n'est pas trouvé)
             if affiche is not None:
                 search_terms.append(self._format_search_value(affiche))
-            elif error.get("ligne"):
-                search_terms.append(str(error["ligne"]))
             anomalies.append(Anomaly(
                 id=self._next_error_id(),
                 category="MATH",

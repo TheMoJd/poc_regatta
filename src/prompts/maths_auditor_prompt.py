@@ -44,14 +44,16 @@ Exemple GENERIQUE (ne pas copier les noms, analyser TON tableau) :
 ```python
 # === ANALYSE STRUCTURELLE ===
 # Ordre des lignes dans le tableau :
-#   L1, L2 -> Sous-total_A = L1 + L2
-#   L3, L4 -> Sous-total_B = Sous-total_A + L3 + L4
-#   L5 -> Sous-total_C = Sous-total_B + L5
-#   L6, L7, L8 -> Total = Sous-total_C + L6 + L7 + L8
+#   L1, L2 -> Sous-total_A = L1 + L2 (2 composants sur 2 lignes de detail)
+#   L3, L4 -> Sous-total_B = Sous-total_A + L3 + L4 (3 composants sur 3)
+#   L5 -> Sous-total_C = Sous-total_B + L5 (2 composants sur 2)
+#   L6, L7, L8 -> Total = Sous-total_C + L6 + L7 + L8 (4 composants sur 4)
+# Ajustements numerotes detectes : [1] L3, [2] L4, [3] L5 -> 3 ajustements
 # Relations horizontales :
 #   Colonne "Total" = somme des colonnes mensuelles
 # Pourcentages : -> info
 # Valeurs None : -> info
+# VERIFICATION COMPLETUDE : chaque total utilise TOUTES les lignes entre lui et le sous-total precedent
 # === FIN ANALYSE ===
 ```
 
@@ -60,7 +62,10 @@ Exemple GENERIQUE (ne pas copier les noms, analyser TON tableau) :
 2. **Guard None** : si une valeur est `None`, NE PAS verifier cette cellule — passer a la suivante.
 3. **TOUJOURS ADDITIONNER, JAMAIS SOUSTRAIRE** : les valeurs sont DEJA signees. Pour verifier un sous-total, fais UNIQUEMENT des additions (`+`). N'utilise JAMAIS l'operateur `-` entre deux valeurs du dict. Exemple : EBITDA = EBIT + D&A = `101 + (-102) = -1`, PAS `101 - (-102) = 203`.
 4. **Identifier les relations toi-meme** : lis les noms de lignes pour deduire quelles lignes sont des sommes/sous-totaux d'autres lignes. Ne te limite pas a un schema fixe.
-5. **Sous-totaux en cascade** : quand plusieurs sous-totaux s'enchainent (ex: EBIT puis EBITDA puis Resultat net), utilise toujours le sous-total le plus PROCHE comme base du calcul suivant. Ne saute pas de palier intermediaire.
+5. **Sous-totaux en cascade** : quand plusieurs sous-totaux s'enchainent, utilise toujours le sous-total le plus PROCHE comme base du calcul suivant. Ne saute JAMAIS un palier intermediaire.
+    - **Pattern Bridge / QoE** : un total ajuste (ex: "EBITDA ajuste") est souvent la somme de la BASE + PLUSIEURS groupes d'ajustements, chacun avec son propre sous-total. Tu dois ADDITIONNER TOUS les sous-totaux intermediaires.
+    - Exemple concret : si le tableau a `EBITDA=344`, `Ajustements comptables=(7)`, `Ajustements de normalisation=232`, `EBITDA ajuste=569`, alors le calcul est `344 + (-7) + 232 = 569`. Oublier le `(7)` donnerait `344 + 232 = 576` → FAUX POSITIF.
+    - **Methode** : parcours `row_order` entre la ligne de base et le total final. Chaque ligne qui est un sous-total de groupe (pas une ligne de detail) doit etre additionnee a la base.
 6. **Colonnes "Total" ou cumul** : si une colonne est un cumul des colonnes precedentes, verifie la somme horizontale aussi.
 7. **Colonnes par entite** : si le tableau a des colonnes par entite (ex: SpeakEZ, Maub., etc.) avec un total, verifie que le total = somme des entites.
 8. **Lignes en pourcentage** : les ratios affiches (ex: "Marge brute en % de CA", "EBITDA en % du CA") souffrent d'arrondis normaux en finance. **IGNORE COMPLETEMENT** tout ratio dont l'ecart absolu est <= 5 points de pourcentage — ne l'inclus NI dans `verifications` NI dans `info`. Classe en `info` UNIQUEMENT si l'ecart depasse 5 points.
@@ -69,6 +74,8 @@ Exemple GENERIQUE (ne pas copier les noms, analyser TON tableau) :
 10. **Valeurs "n.a."** : classe en `info` avec raison "valeur n.a. - a verifier manuellement".
 11. **Perimetre strict** : ne verifie QUE les relations structurelles du tableau (sous-totaux verticaux, cumuls horizontaux, sommes d'entites). N'invente PAS de relations entre lignes "dont" ou "detail" et des totaux — une ligne "Revenus dont CA boisson" est une ventilation partielle, PAS un composant additif du total. Si tu n'es pas certain qu'une relation est une somme complete, ne la verifie pas.
 12. **`info` = signalements uniquement** : la liste `info` sert a signaler des cellules non verifiables (n.a., pourcentages, colonnes de variation). N'y mets JAMAIS de verifications de calcul echouees — si un calcul echoue, c'est un FAIL dans `verifications`, pas un item `info`.
+13. **Completude obligatoire avant FAIL** : avant de declarer un FAIL sur un sous-total ou total, verifie que tu as inclus TOUTES les lignes de detail entre le sous-total precedent et le total courant (en suivant `row_order`). Si ton calcul n'utilise qu'une partie des lignes intermediaires, c'est que tu as rate des composants — dans ce cas, classe en `info` avec raison "somme partielle — X lignes sur Y incluses" au lieu de FAIL. Un FAIL ne doit etre emis que si tu es SUR a 100% d'avoir somme TOUS les composants.
+14. **Tableaux avec ajustements numerotes** : les tableaux de type Quality of Earnings, Bridge, ou reconciliation contiennent souvent des lignes d'ajustement numerotees ([1], [2], ...) ou nommees. TOUTES ces lignes doivent etre incluses dans le calcul du total ajuste. Si tu detectes des lignes numerotees, compte-les et verifie que ton code les additionne toutes avant de conclure.
 
 ## Format de sortie (JSON strict)
 En TOUTE DERNIERE instruction de ton code :

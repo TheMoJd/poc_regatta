@@ -98,14 +98,19 @@ class PDFAnnotator:
             )
             status = page_result.status if page_result else "CLEAN"
 
-            unmatched_math = []
+            math_anomalies = []
             for anomaly in anomalies:
-                count = self._highlight_anomaly_text(page, anomaly)
-                if count == 0 and anomaly.category == "MATH":
-                    unmatched_math.append(anomaly)
+                if anomaly.category == "MATH":
+                    # Les tableaux sont generalement des images (captures d'ecran
+                    # dans les slides). Chercher des valeurs numeriques dans le texte
+                    # vectoriel surligne le texte narratif au lieu du tableau.
+                    # → On envoie directement les erreurs MATH au fallback bordure.
+                    math_anomalies.append(anomaly)
+                else:
+                    self._highlight_anomaly_text(page, anomaly)
 
-            if unmatched_math:
-                self._fallback_border_highlight(page, unmatched_math)
+            if math_anomalies:
+                self._fallback_border_highlight(page, math_anomalies)
 
             self._add_page_banner(page, status, len(anomalies))
 
@@ -145,6 +150,12 @@ class PDFAnnotator:
     def _highlight_anomaly_text(self, page: fitz.Page, anomaly) -> int:
         """
         Tente de surligner les search_terms d'une anomalie via recherche textuelle.
+
+        Les search_terms sont ordonnes par priorite (le premier est le plus precis).
+        Des qu'un terme matche, on le surligne et on arrete — cela evite de surligner
+        une valeur numerique dans le texte narratif quand le nom de ligne du tableau
+        a deja ete trouve.
+
         Retourne le nombre de highlights poses (0 si aucun match).
         """
         color = self._color_for(anomaly)
@@ -163,6 +174,9 @@ class PDFAnnotator:
                 )
                 annot.update()
                 total += 1
+            # Stop au premier terme qui matche (priorite decroissante)
+            if total > 0:
+                break
 
         return total
 

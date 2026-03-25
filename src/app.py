@@ -289,9 +289,16 @@ if uploaded_file:
                 use_container_width=True,
             )
         with col_dl3:
+            def _page_to_md(p):
+                md = f"## Page {p['page_number']}\n\n{p.get('content', '')}"
+                for table in p.get("tables", []):
+                    table_content = table.get("content", "") if isinstance(table, dict) else str(table)
+                    if table_content:
+                        md += f"\n\n{table_content}"
+                return md
+
             ocr_md = "\n\n---\n\n".join(
-                f"## Page {p['page_number']}\n\n{p.get('content', '')}"
-                for p in extraction["pages"]
+                _page_to_md(p) for p in extraction["pages"]
             )
             st.download_button(
                 "Extraction OCR (Markdown)",
