@@ -7,16 +7,15 @@ Un seul appel API sur l'intégralité du markdown issu de l'OCR.
 import json
 import logging
 import os
-import random
-import time
 from dataclasses import dataclass
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, HttpOptions
 
+from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
 from src.prompts.cross_slide_auditor_prompt import (
     CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
     CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -77,7 +76,10 @@ class CrossSlideAuditor:
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY non trouvée dans l'environnement")
 
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = genai.Client(
+            api_key=self.api_key,
+            http_options=HttpOptions(timeout=GEMINI_API_TIMEOUT * 1000),
+        )
         self.model_id = "gemini-2.5-pro"
 
     def audit_document(
@@ -108,42 +110,32 @@ class CrossSlideAuditor:
             full_markdown=full_markdown
         )
 
-        for attempt in range(1 + max_retries):
-            if attempt > 0:
-                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
-                jitter = random.uniform(0, base_wait * 0.5)
-                wait = base_wait + jitter
-                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, document_id, wait)
-                time.sleep(wait)
+        def _call_gemini():
+            response = self.client.models.generate_content(
+                model=self.model_id,
+                contents=user_prompt,
+                config=GenerateContentConfig(
+                    system_instruction=CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    response_json_schema=CrossSlideAuditResponse.model_json_schema(),
+                    temperature=0.1,
+                ),
+            )
+            raw_text = response.text or ""
+            findings = self._parse_response(raw_text)
+            summary = self._generate_summary(findings)
+            return CrossSlideAuditResult(
+                document_id=document_id,
+                findings=findings,
+                summary=summary,
+                raw_response=raw_text,
+            )
 
-            try:
-                response = self.client.models.generate_content(
-                    model=self.model_id,
-                    contents=user_prompt,
-                    config=GenerateContentConfig(
-                        system_instruction=CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
-                        response_mime_type="application/json",
-                        response_json_schema=CrossSlideAuditResponse.model_json_schema(),
-                        temperature=0.1,
-                    ),
-                )
-
-                raw_text = response.text or ""
-                findings = self._parse_response(raw_text)
-                summary = self._generate_summary(findings)
-
-                return CrossSlideAuditResult(
-                    document_id=document_id,
-                    findings=findings,
-                    summary=summary,
-                    raw_response=raw_text,
-                )
-            except Exception as api_err:
-                logger.warning("🌐 Erreur API Gemini sur %s : %s", document_id, api_err)
-                if attempt >= max_retries:
-                    raise
-
-        raise RuntimeError(f"Échec audit cross-slide sur {document_id}")
+        return retry_with_backoff(
+            _call_gemini,
+            max_retries=max_retries,
+            label=f"cross-slide/{document_id}",
+        )
 
     def _parse_response(self, raw_json: str) -> list[dict]:
         """

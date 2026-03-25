@@ -6,9 +6,7 @@ Utilise Gemini 3 Pro avec Code Execution pour générer et exécuter du code Pyt
 import json
 import logging
 import os
-import random
 import re
-import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -19,8 +17,10 @@ from google.genai.types import (
     Tool,
     ToolCodeExecution,
     GenerateContentConfig,
+    HttpOptions,
 )
 
+from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
 from src.prompts.maths_auditor_prompt import (
     MATHS_AUDITOR_SYSTEM_PROMPT,
     MATHS_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -55,7 +55,10 @@ class MathsAuditor:
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY non trouvée dans l'environnement")
 
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = genai.Client(
+            api_key=self.api_key,
+            http_options=HttpOptions(timeout=GEMINI_API_TIMEOUT * 1000),
+        )
         self.model_id = "gemini-2.5-pro"  # Modèle production, meilleur raisonnement pour l'audit financier complexe
 
         # Configuration du tool Code Execution
@@ -256,31 +259,19 @@ class MathsAuditor:
             data_dict=repr(parsed["data"]),
         ) + col_groups_hint
 
-        for attempt in range(1 + max_retries):
-            if attempt > 0:
-                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
-                jitter = random.uniform(0, base_wait * 0.5)
-                wait = base_wait + jitter
-                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, table_id, wait)
-                time.sleep(wait)
+        # État mutable capturé par la closure pour accumuler les résultats
+        state = {"executable_code": None, "execution_result": None, "raw_text": "", "errors_found": []}
 
-            try:
-                # Sur les retries, monter légèrement la température pour casser le pattern
-                temp = 0.0 if attempt == 0 else 0.3
-                response = self.client.models.generate_content(
-                    model=self.model_id,
-                    contents=user_prompt,
-                    config=GenerateContentConfig(
-                        system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
-                        tools=[self.code_execution_tool],
-                        temperature=temp,
-                    ),
-                )
-            except Exception as api_err:
-                logger.warning("🌐 Erreur API Gemini sur %s : %s", table_id, api_err)
-                if attempt < max_retries:
-                    continue  # Retry sur erreur réseau / API
-                raise  # Dernier essai : on remonte l'erreur
+        def _call_gemini():
+            response = self.client.models.generate_content(
+                model=self.model_id,
+                contents=user_prompt,
+                config=GenerateContentConfig(
+                    system_instruction=MATHS_AUDITOR_SYSTEM_PROMPT,
+                    tools=[self.code_execution_tool],
+                    temperature=0.0,
+                ),
+            )
 
             executable_code = None
             execution_result = None
@@ -297,37 +288,37 @@ class MathsAuditor:
                             if hasattr(part, 'code_execution_result') and part.code_execution_result:
                                 execution_result = part.code_execution_result.output
 
-            raw_text = "\n".join(text_parts)
-            errors_found = self._parse_errors(execution_result)
+            state["executable_code"] = executable_code
+            state["execution_result"] = execution_result
+            state["raw_text"] = "\n".join(text_parts)
+            state["errors_found"] = self._parse_errors(execution_result)
+            return state
 
-            # Vérifier si Gemini a répondu en texte au lieu d'exécuter du code
-            no_execution = executable_code is None and execution_result is None
-            is_crash = any(e.get("type") == "code_execution_error" for e in errors_found)
+        def _should_retry(result):
+            no_execution = result["executable_code"] is None and result["execution_result"] is None
+            is_crash = any(e.get("type") == "code_execution_error" for e in result["errors_found"])
+            if no_execution:
+                logger.warning("Gemini a répondu en texte sans exécuter de code sur %s", table_id)
+            elif is_crash:
+                logger.warning("Crash sandbox sur %s", table_id)
+            return no_execution or is_crash
 
-            if not is_crash and not no_execution:
-                break  # Succès : code exécuté sans crash
+        retry_with_backoff(
+            _call_gemini,
+            max_retries=max_retries,
+            label=f"maths/{table_id}",
+            should_retry=_should_retry,
+        )
 
-            # Retry nécessaire : crash sandbox, pas d'exécution, ou erreur API
-            if attempt < max_retries:
-                if no_execution:
-                    logger.warning("⚠️ Gemini a répondu en texte sans exécuter de code sur %s", table_id)
-                else:
-                    logger.warning("💥 Crash sandbox sur %s", table_id)
-            else:
-                if no_execution:
-                    logger.error("⚠️ Gemini n'a pas exécuté de code sur %s après %d tentatives.", table_id, max_retries + 1)
-                else:
-                    logger.error("💥 Crash sandbox sur %s après %d tentatives, abandon.", table_id, max_retries + 1)
-
-        summary = self._generate_summary(raw_text, errors_found)
+        summary = self._generate_summary(state["raw_text"], state["errors_found"])
 
         return MathsAuditResult(
             table_id=table_id,
-            executable_code=executable_code,
-            execution_result=execution_result,
+            executable_code=state["executable_code"],
+            execution_result=state["execution_result"],
             summary=summary,
-            errors_found=errors_found,
-            raw_response=raw_text,
+            errors_found=state["errors_found"],
+            raw_response=state["raw_text"],
         )
 
     def _parse_errors(self, execution_result: Optional[str]) -> list[dict]:

@@ -6,16 +6,15 @@ Utilise Gemini Flash Lite (sans code execution) pour l'analyse sémantique.
 import json
 import logging
 import os
-import random
-import time
 from dataclasses import dataclass
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 from google import genai
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, HttpOptions
 
+from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
 from src.prompts.semantic_auditor_prompt import (
     SEMANTIC_AUDITOR_SYSTEM_PROMPT,
     SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -43,7 +42,10 @@ class SemanticAuditor:
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY non trouvée dans l'environnement")
 
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = genai.Client(
+            api_key=self.api_key,
+            http_options=HttpOptions(timeout=GEMINI_API_TIMEOUT * 1000),
+        )
         self.model_id = "gemini-2.5-flash"
 
     def audit_page(
@@ -64,41 +66,31 @@ class SemanticAuditor:
             page_markdown=page_markdown
         )
 
-        for attempt in range(1 + max_retries):
-            if attempt > 0:
-                base_wait = min(2 ** attempt, 30)  # 2s, 4s, 8s, 16s, 30s
-                jitter = random.uniform(0, base_wait * 0.5)
-                wait = base_wait + jitter
-                logger.warning("🔄 Retry %d/%d pour %s (attente %.1fs)", attempt, max_retries, page_id, wait)
-                time.sleep(wait)
+        def _call_gemini():
+            response = self.client.models.generate_content(
+                model=self.model_id,
+                contents=user_prompt,
+                config=GenerateContentConfig(
+                    system_instruction=SEMANTIC_AUDITOR_SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                ),
+            )
+            raw_text = response.text or ""
+            findings = self._parse_response_json(raw_text)
+            summary = self._generate_summary(findings)
+            return SemanticAuditResult(
+                page_id=page_id,
+                findings=findings,
+                summary=summary,
+                raw_response=raw_text,
+            )
 
-            try:
-                response = self.client.models.generate_content(
-                    model=self.model_id,
-                    contents=user_prompt,
-                    config=GenerateContentConfig(
-                        system_instruction=SEMANTIC_AUDITOR_SYSTEM_PROMPT,
-                        response_mime_type="application/json",
-                        temperature=0.1,
-                    ),
-                )
-                raw_text = response.text or ""
-                findings = self._parse_response_json(raw_text)
-                summary = self._generate_summary(findings)
-
-                return SemanticAuditResult(
-                    page_id=page_id,
-                    findings=findings,
-                    summary=summary,
-                    raw_response=raw_text,
-                )
-            except Exception as api_err:
-                logger.warning("🌐 Erreur API Gemini sur %s : %s", page_id, api_err)
-                if attempt >= max_retries:
-                    raise
-
-        # Fallback (ne devrait pas arriver)
-        raise RuntimeError(f"Échec audit sémantique sur {page_id}")
+        return retry_with_backoff(
+            _call_gemini,
+            max_retries=max_retries,
+            label=f"semantic/{page_id}",
+        )
 
     def _parse_response_json(self, raw_json: str) -> list[dict]:
         """

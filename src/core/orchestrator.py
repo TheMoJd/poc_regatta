@@ -47,6 +47,7 @@ class Anomaly:
             "description": self.description,
             "context": self.context,
             "page_number": self.page_number,
+            "search_terms": self.search_terms,
         }
 
 
@@ -104,7 +105,8 @@ class AuditOrchestrator:
         gemini_api_key: Optional[str] = None,
         preprocess_ocr: bool = False,
     ):
-        self.ocr_client = MistralOCRClient(api_key=mistral_api_key)
+        self._mistral_api_key = mistral_api_key
+        self._ocr_client: Optional[MistralOCRClient] = None
         self.maths_auditor = MathsAuditor(api_key=gemini_api_key)
         self.semantic_auditor = SemanticAuditor(api_key=gemini_api_key)
         self.cross_slide_auditor = CrossSlideAuditor(api_key=gemini_api_key)
@@ -112,6 +114,13 @@ class AuditOrchestrator:
         self._error_counter = 0
         self._error_lock = threading.Lock()
         self.max_workers = 10  # Limite de requêtes API parallèles
+
+    @property
+    def ocr_client(self) -> MistralOCRClient:
+        """Lazy init : le client OCR n'est créé que s'il est utilisé."""
+        if self._ocr_client is None:
+            self._ocr_client = MistralOCRClient(api_key=self._mistral_api_key)
+        return self._ocr_client
 
     # ── Points d'entrée publics ──────────────────
 
