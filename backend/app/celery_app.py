@@ -10,6 +10,7 @@ celery = Celery(
     "regatta",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
+    include=["app.workers.audit_task"],
 )
 
 celery.conf.update(
@@ -22,6 +23,3 @@ celery.conf.update(
     task_soft_time_limit=300,
     task_time_limit=360,
 )
-
-# Auto-discover tasks dans app/workers/
-celery.autodiscover_tasks(["app.workers"])

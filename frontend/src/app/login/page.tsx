@@ -1,0 +1,128 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { login } from "@/lib/api";
+import { toast } from "sonner";
+import { Shield, ArrowRight, Loader2 } from "lucide-react";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await login(email, password);
+      router.push("/dashboard");
+    } catch (err: any) {
+      toast.error(
+        err.response?.data?.detail || "Email ou mot de passe incorrect"
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen">
+      {/* Left panel — branding */}
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-brand-950 p-12 text-white">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 backdrop-blur">
+            <Shield className="h-5 w-5" />
+          </div>
+          <span className="text-xl font-bold">Regatta</span>
+        </div>
+        <div className="max-w-md">
+          <h1 className="text-4xl font-bold leading-tight tracking-tight">
+            Audit financier
+            <br />
+            <span className="text-brand-300">automatisé par IA</span>
+          </h1>
+          <p className="mt-4 text-lg text-brand-200/80 leading-relaxed">
+            Détectez les erreurs de calcul, les incohérences sémantiques et les
+            anomalies inter-pages en quelques secondes.
+          </p>
+        </div>
+        <p className="text-sm text-brand-400">
+          © {new Date().getFullYear()} Regatta. Tous droits réservés.
+        </p>
+      </div>
+
+      {/* Right panel — form */}
+      <div className="flex w-full lg:w-1/2 items-center justify-center p-8">
+        <div className="w-full max-w-md animate-fade-in">
+          <div className="lg:hidden flex items-center gap-3 mb-10">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+              <Shield className="h-5 w-5" />
+            </div>
+            <span className="text-xl font-bold text-slate-900">Regatta</span>
+          </div>
+
+          <h2 className="text-2xl font-bold text-slate-900">Connexion</h2>
+          <p className="mt-2 text-slate-500">
+            Connectez-vous pour accéder à votre espace d&apos;audit.
+          </p>
+
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                placeholder="vous@entreprise.com"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Mot de passe
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                placeholder="••••••••"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-brand-700 focus:ring-2 focus:ring-brand-500/20 disabled:opacity-50"
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  Se connecter
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-slate-500">
+            Pas encore de compte ?{" "}
+            <Link
+              href="/register"
+              className="font-medium text-brand-600 hover:text-brand-700"
+            >
+              Créer un compte
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,14 +1,87 @@
 services:
+  # ── Backend API ──
   - type: web
-    name: financial-audit
-    runtime: python
-    plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: streamlit run src/app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    name: regatta-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
     envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: regatta-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: regatta-redis
+          type: redis
+          property: connectionString
       - key: MISTRAL_API_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: PYTHON_VERSION
-        value: "3.11.11"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_BUCKET
+        value: regatta
+    healthCheckPath: /api/health
+
+  # ── Celery Worker ──
+  - type: worker
+    name: regatta-worker
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: regatta-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: regatta-redis
+          type: redis
+          property: connectionString
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_BUCKET
+        value: regatta
+
+  # ── Frontend ──
+  - type: web
+    name: regatta-frontend
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+
+databases:
+  - name: regatta-db
+    plan: starter
+    databaseName: regatta
+    user: regatta
+
+redis:
+  - name: regatta-redis
+    plan: starter
