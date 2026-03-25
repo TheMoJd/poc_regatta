@@ -395,7 +395,7 @@ class MathsAuditor:
                 # Garde-fou : ratio/variation avec écart d'arrondi (≤ 2pp)
                 # Gemini ne suit pas toujours le prompt, on filtre côté Python
                 ligne_lower = v.get("ligne", "").lower()
-                ecart_desc = v.get("ecart", "").lower()
+                ecart_desc = (v.get("ecart") or "").lower()
                 is_pct_check = any(kw in ligne_lower for kw in [
                     "%", "ratio", "variation", "delta", "δ", "evol",
                 ]) or any(kw in ecart_desc for kw in ["point", "pp", "%"])

@@ -4,7 +4,7 @@
 google-genai
 
 # SDK Mistral AI (OCR)
-mistralai>=1.0.0
+mistralai>=1.0.0,<2.0.0
 
 # PDF Processing
 pymupdf>=1.24.0
