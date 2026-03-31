@@ -10,7 +10,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 regatta/
-├── src/                    # Legacy POC (Streamlit) — kept for reference
+├── poc/                    # Legacy POC (Streamlit) — kept for debug
+│   ├── src/                # Streamlit app + agents + extractors
+│   ├── tests/              # Unit tests for the audit engine
+│   └── requirements.txt
 ├── backend/                # FastAPI + Celery + PostgreSQL
 │   ├── app/
 │   │   ├── main.py         # FastAPI entry point
@@ -69,8 +72,9 @@ cd backend
 pytest                                     # All unit tests (mocked APIs)
 pytest tests/core/                         # Core engine tests only
 
-# ── Legacy POC ──
-streamlit run src/app.py                   # Original Streamlit app
+# ── Legacy POC (debug) ──
+cd poc && streamlit run src/app.py         # Original Streamlit app
+cd poc && pytest tests/ -v                 # POC engine tests
 ```
 
 ## Architecture
