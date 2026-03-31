@@ -2,6 +2,8 @@
 FastAPI application — point d'entrée principal.
 """
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -13,10 +15,18 @@ app = FastAPI(
     description="API pour l'audit automatisé de documents financiers.",
 )
 
-# CORS — autoriser le frontend Next.js en dev
+# CORS — origines autorisées (dev + prod)
+cors_origins = [
+    "http://localhost:3000",
+]
+# En prod, ajouter l'URL du frontend Render via env var
+frontend_url = os.getenv("FRONTEND_URL")
+if frontend_url:
+    cors_origins.append(frontend_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

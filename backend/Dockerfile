@@ -12,7 +12,14 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Entrypoint : lance les migrations avant le serveur
+COPY entrypoint.sh .
+RUN chmod +x entrypoint.sh
+
 EXPOSE 8000
 
-# Default: API server. Override in render.yaml for worker.
+# Entrypoint exécute `alembic upgrade head` puis la commande CMD
+ENTRYPOINT ["./entrypoint.sh"]
+
+# Default: API server. Override dans render.yaml/docker-compose pour le worker.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
