@@ -6,12 +6,16 @@ import { uploadDocument, startAudit } from "@/lib/api";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Upload, FileText, Loader2, Sparkles } from "lucide-react";
+import { Upload, FileText, Loader2, Sparkles, CloudUpload } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 type UploadState = "idle" | "uploading" | "auditing";
 
-export function UploadDropzone({ onUploadComplete }: { onUploadComplete?: () => void }) {
+export function UploadDropzone({
+  onUploadComplete,
+}: {
+  onUploadComplete?: () => void;
+}) {
   const router = useRouter();
   const [state, setState] = useState<UploadState>("idle");
   const [fileName, setFileName] = useState("");
@@ -24,15 +28,13 @@ export function UploadDropzone({ onUploadComplete }: { onUploadComplete?: () => 
       setFileName(file.name);
 
       try {
-        // Phase 1 — Upload
         setState("uploading");
         const doc = await uploadDocument(file);
-        toast.success(`${file.name} uploadé`);
+        toast.success(`${file.name} uploade`);
 
-        // Phase 2 — Lancer l'audit
         setState("auditing");
         const audit = await startAudit(doc.id);
-        toast.success("Audit lancé");
+        toast.success("Audit lance");
 
         onUploadComplete?.();
         router.push(`/dashboard/audits/${audit.audit_id}`);
@@ -55,64 +57,87 @@ export function UploadDropzone({ onUploadComplete }: { onUploadComplete?: () => 
     <div
       {...getRootProps()}
       className={cn(
-        "relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 transition-all cursor-pointer group",
+        "relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 transition-all duration-300 cursor-pointer group overflow-hidden",
         isDragActive
-          ? "border-brand-500 bg-brand-50"
-          : "border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/30",
-        state !== "idle" && "pointer-events-none"
+          ? "border-brand-400 bg-brand-50/80 shadow-glow scale-[1.01]"
+          : "border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/20 hover:shadow-soft",
+        state !== "idle" && "pointer-events-none border-brand-200 bg-brand-50/30"
       )}
     >
       <input {...getInputProps()} />
+
+      {/* Background glow on drag */}
+      {isDragActive && (
+        <div className="absolute inset-0 bg-gradient-to-br from-brand-500/5 via-transparent to-indigo-500/5 pointer-events-none" />
+      )}
 
       <AnimatePresence mode="wait">
         {state === "idle" ? (
           <motion.div
             key="idle"
-            initial={{ opacity: 0, y: 5 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            className="flex flex-col items-center text-center"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="flex flex-col items-center text-center relative z-10"
           >
             <div
               className={cn(
-                "mb-4 flex h-14 w-14 items-center justify-center rounded-2xl transition-colors",
+                "mb-4 flex h-16 w-16 items-center justify-center rounded-2xl transition-all duration-300",
                 isDragActive
-                  ? "bg-brand-100 text-brand-600"
-                  : "bg-slate-100 text-slate-400 group-hover:bg-brand-100 group-hover:text-brand-600"
+                  ? "bg-brand-100 text-brand-600 scale-110 shadow-glow"
+                  : "bg-slate-100 text-slate-400 group-hover:bg-brand-100 group-hover:text-brand-600 group-hover:shadow-sm"
               )}
             >
-              <Upload className="h-6 w-6" />
+              <CloudUpload className="h-7 w-7" />
             </div>
-            <p className="text-sm font-medium text-slate-700">
-              {isDragActive ? "Déposez votre PDF ici" : "Glissez-déposez un PDF"}
+            <p className="text-sm font-semibold text-slate-700">
+              {isDragActive
+                ? "Deposez votre PDF ici"
+                : "Glissez-deposez un PDF"}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              ou cliquez pour sélectionner — PDF uniquement, max 50 MB
+            <p className="mt-1.5 text-xs text-slate-400">
+              ou{" "}
+              <span className="text-brand-600 font-medium">
+                cliquez pour selectionner
+              </span>{" "}
+              — PDF uniquement, max 50 MB
             </p>
           </motion.div>
         ) : (
           <motion.div
             key="processing"
-            initial={{ opacity: 0, y: 5 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex flex-col items-center text-center"
+            className="flex flex-col items-center text-center relative z-10"
           >
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-100 text-brand-600">
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-100 to-indigo-100 text-brand-600">
               {state === "uploading" ? (
-                <Loader2 className="h-6 w-6 animate-spin" />
+                <Loader2 className="h-7 w-7 animate-spin" />
               ) : (
-                <Sparkles className="h-6 w-6 animate-pulse" />
+                <Sparkles className="h-7 w-7 animate-pulse" />
               )}
             </div>
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
               <FileText className="h-4 w-4 text-slate-400" />
               {fileName}
             </div>
-            <p className="mt-1 text-xs text-brand-600">
+            <p className="mt-1.5 text-xs font-medium text-brand-600">
               {state === "uploading"
                 ? "Upload en cours..."
                 : "Lancement de l'audit..."}
             </p>
+
+            {/* Progress dots */}
+            <div className="flex items-center gap-1.5 mt-4">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-1.5 w-1.5 rounded-full bg-brand-400 animate-bounce"
+                  style={{ animationDelay: `${i * 0.15}s` }}
+                />
+              ))}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

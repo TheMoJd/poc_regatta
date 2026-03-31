@@ -1,13 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import {
-  getAuditProgress,
-  getAuditReport,
-  getAuditPdfUrl,
-} from "@/lib/api";
+import { getAuditProgress, getAuditReport, getAuditPdfUrl } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
@@ -23,6 +19,9 @@ import {
   ChevronDown,
   ChevronRight,
   Zap,
+  Shield,
+  TrendingUp,
+  FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -31,10 +30,8 @@ type AuditStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
 
 export default function AuditPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const [report, setReport] = useState<any>(null);
 
-  // Polling progress
   const { data: progress } = useQuery({
     queryKey: ["audit-progress", id],
     queryFn: () => getAuditProgress(id),
@@ -46,7 +43,6 @@ export default function AuditPage() {
 
   const status: AuditStatus = progress?.status || "PENDING";
 
-  // Charger le rapport quand COMPLETED
   useEffect(() => {
     if (status === "COMPLETED" && !report) {
       getAuditReport(id).then((data) => setReport(data.report));
@@ -58,7 +54,7 @@ export default function AuditPage() {
       const { url } = await getAuditPdfUrl(id);
       window.open(url, "_blank");
     } catch {
-      toast.error("PDF annoté non disponible");
+      toast.error("PDF annote non disponible");
     }
   };
 
@@ -67,9 +63,9 @@ export default function AuditPage() {
       {/* Back nav */}
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 mb-6 transition-colors"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 mb-6 transition-colors group"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
         Retour au dashboard
       </Link>
 
@@ -77,19 +73,19 @@ export default function AuditPage() {
       <div className="flex items-start justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Résultats de l&apos;audit
+            Resultats de l&apos;audit
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-400">
             {progress?.started_at && formatDate(progress.started_at)}
           </p>
         </div>
         {status === "COMPLETED" && (
           <button
             onClick={handleDownloadPdf}
-            className="flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors"
+            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:from-brand-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-glow active:scale-[0.98]"
           >
             <Download className="h-4 w-4" />
-            PDF annoté
+            PDF annote
           </button>
         )}
       </div>
@@ -100,13 +96,19 @@ export default function AuditPage() {
       )}
 
       {status === "FAILED" && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-          <XCircle className="mx-auto h-10 w-10 text-red-400 mb-3" />
-          <h3 className="font-semibold text-red-800">Audit échoué</h3>
-          <p className="text-sm text-red-600 mt-1">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-2xl border border-red-200 bg-gradient-to-br from-red-50 to-orange-50/30 p-8 text-center"
+        >
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100">
+            <XCircle className="h-7 w-7 text-red-500" />
+          </div>
+          <h3 className="text-lg font-semibold text-red-800">Audit echoue</h3>
+          <p className="text-sm text-red-600 mt-2 max-w-md mx-auto">
             {progress?.error_message || "Une erreur est survenue."}
           </p>
-        </div>
+        </motion.div>
       )}
 
       {/* Results */}
@@ -127,36 +129,45 @@ function ProgressCard({ progress }: { progress: any }) {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-white p-8 text-center"
+      className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-indigo-50/30 p-10 text-center relative overflow-hidden"
     >
-      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-100">
-        {isProcessing ? (
-          <Zap className="h-8 w-8 text-brand-600 animate-pulse" />
-        ) : (
-          <Loader2 className="h-8 w-8 text-brand-600 animate-spin" />
-        )}
-      </div>
+      {/* Background decoration */}
+      <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-brand-100/30 to-transparent rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-indigo-100/30 to-transparent rounded-full translate-y-1/2 -translate-x-1/2 pointer-events-none" />
 
-      <h3 className="text-lg font-semibold text-slate-900">
-        {isProcessing ? "Analyse en cours..." : "Préparation de l'audit..."}
-      </h3>
-      <p className="mt-1 text-sm text-slate-500">
-        {isProcessing && total > 0
-          ? `Page ${current} sur ${total}`
-          : "L'audit va démarrer dans quelques instants"}
-      </p>
-
-      {/* Progress bar */}
-      <div className="mt-6 mx-auto max-w-md">
-        <div className="h-2 overflow-hidden rounded-full bg-brand-100">
-          <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-600"
-            initial={{ width: 0 }}
-            animate={{ width: `${pct}%` }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-          />
+      <div className="relative z-10">
+        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-brand-100 to-indigo-100 shadow-sm">
+          {isProcessing ? (
+            <Zap className="h-9 w-9 text-brand-600 animate-pulse" />
+          ) : (
+            <Loader2 className="h-9 w-9 text-brand-600 animate-spin" />
+          )}
         </div>
-        <p className="mt-2 text-xs text-slate-400">{pct}%</p>
+
+        <h3 className="text-xl font-bold text-slate-900">
+          {isProcessing ? "Analyse en cours..." : "Preparation de l'audit..."}
+        </h3>
+        <p className="mt-2 text-sm text-slate-500">
+          {isProcessing && total > 0
+            ? `Page ${current} sur ${total}`
+            : "L'audit va demarrer dans quelques instants"}
+        </p>
+
+        {/* Progress bar */}
+        <div className="mt-8 mx-auto max-w-sm">
+          <div className="h-2.5 overflow-hidden rounded-full bg-brand-100">
+            <motion.div
+              className="h-full rounded-full bg-gradient-to-r from-brand-500 via-brand-600 to-indigo-500"
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: 0.5, ease: "easeOut" }}
+            />
+          </div>
+          <div className="flex items-center justify-between mt-3">
+            <p className="text-xs text-slate-400">Progression</p>
+            <p className="text-sm font-bold text-brand-600 tabular-nums">{pct}%</p>
+          </div>
+        </div>
       </div>
     </motion.div>
   );
@@ -174,58 +185,91 @@ function AuditResults({ report }: { report: any }) {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
+      transition={{ delay: 0.1 }}
       className="space-y-6"
     >
       {/* Summary metrics */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <MetricCard label="Pages" value={summary.total_pages || 0} />
+        <MetricCard
+          label="Pages analysees"
+          value={summary.total_pages || 0}
+          icon={FileText}
+        />
         <MetricCard
           label="Anomalies"
           value={totalAnomalies}
           variant={totalAnomalies > 0 ? "warning" : "success"}
+          icon={AlertTriangle}
         />
         <MetricCard
           label="Pages OK"
           value={summary.pages_clean || 0}
           variant="success"
+          icon={CheckCircle2}
         />
         <MetricCard
           label="Pages alertes"
           value={summary.pages_flagged || 0}
           variant={summary.pages_flagged > 0 ? "warning" : "default"}
+          icon={Shield}
         />
         <MetricCard
           label="Cross-slide"
           value={summary.cross_slide_anomalies || 0}
-          variant={
-            summary.cross_slide_anomalies > 0 ? "warning" : "default"
-          }
+          variant={summary.cross_slide_anomalies > 0 ? "warning" : "default"}
+          icon={TrendingUp}
         />
       </div>
 
       {/* Global banner */}
       {totalAnomalies === 0 ? (
-        <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-          <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0" />
-          <p className="text-sm font-medium text-emerald-800">
-            Aucune anomalie détectée — Document conforme
-          </p>
-        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50/50 px-6 py-5"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-emerald-800">
+              Aucune anomalie detectee
+            </p>
+            <p className="text-xs text-emerald-600 mt-0.5">
+              Document conforme — toutes les verifications ont ete passees avec
+              succes
+            </p>
+          </div>
+        </motion.div>
       ) : (
-        <div className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
-          <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
-          <p className="text-sm font-medium text-amber-800">
-            {totalAnomalies} anomalie{totalAnomalies > 1 ? "s" : ""} détectée
-            {totalAnomalies > 1 ? "s" : ""}
-          </p>
-        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50 px-6 py-5"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100">
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-amber-800">
+              {totalAnomalies} anomalie{totalAnomalies > 1 ? "s" : ""} detectee
+              {totalAnomalies > 1 ? "s" : ""}
+            </p>
+            <p className="text-xs text-amber-600 mt-0.5">
+              Verifiez les elements signales dans le rapport ci-dessous
+            </p>
+          </div>
+        </motion.div>
       )}
 
       {/* Cross-slide section */}
       {crossSlide.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wider">
-            Cohérence inter-pages
+          <h3 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wider flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-slate-400" />
+            Coherence inter-pages
           </h3>
           <div className="space-y-2">
             {crossSlide.map((a: any, i: number) => (
@@ -237,12 +281,13 @@ function AuditResults({ report }: { report: any }) {
 
       {/* Page-by-page results */}
       <div>
-        <h3 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wider">
-          Résultats par page
+        <h3 className="text-sm font-semibold text-slate-900 mb-3 uppercase tracking-wider flex items-center gap-2">
+          <FileText className="h-4 w-4 text-slate-400" />
+          Resultats par page
         </h3>
         <div className="space-y-2">
-          {pages.map((page: any) => (
-            <PageResultCard key={page.page_number} page={page} />
+          {pages.map((page: any, i: number) => (
+            <PageResultCard key={page.page_number} page={page} index={i} />
           ))}
         </div>
       </div>
@@ -256,24 +301,41 @@ function MetricCard({
   label,
   value,
   variant = "default",
+  icon: Icon,
 }: {
   label: string;
   value: number;
   variant?: "default" | "success" | "warning";
+  icon: any;
 }) {
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "rounded-xl border px-4 py-3",
-        variant === "success" && "border-emerald-200 bg-emerald-50",
-        variant === "warning" && "border-amber-200 bg-amber-50",
-        variant === "default" && "border-slate-200 bg-white"
+        "rounded-2xl border border-t-2 p-4 transition-all duration-200 hover:-translate-y-0.5",
+        variant === "success" &&
+          "border-emerald-100 border-t-emerald-500 bg-white hover:shadow-[0_4px_20px_-4px_rgba(16,185,129,0.12)]",
+        variant === "warning" &&
+          "border-amber-100 border-t-amber-500 bg-white hover:shadow-[0_4px_20px_-4px_rgba(245,158,11,0.12)]",
+        variant === "default" &&
+          "border-slate-100 border-t-slate-400 bg-white hover:shadow-[0_4px_20px_-4px_rgba(100,116,139,0.1)]"
       )}
     >
-      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <Icon
+          className={cn(
+            "h-4 w-4",
+            variant === "success" && "text-emerald-400",
+            variant === "warning" && "text-amber-400",
+            variant === "default" && "text-slate-300"
+          )}
+        />
+      </div>
       <p
         className={cn(
-          "text-2xl font-bold mt-0.5",
+          "text-3xl font-bold tabular-nums",
           variant === "success" && "text-emerald-700",
           variant === "warning" && "text-amber-700",
           variant === "default" && "text-slate-900"
@@ -281,7 +343,7 @@ function MetricCard({
       >
         {value}
       </p>
-    </div>
+    </motion.div>
   );
 }
 
@@ -290,30 +352,37 @@ function AnomalyCard({ anomaly }: { anomaly: any }) {
   return (
     <div
       className={cn(
-        "rounded-xl border px-5 py-4",
+        "rounded-xl border px-5 py-4 transition-all",
         isCritical
-          ? "border-red-200 bg-red-50"
-          : "border-amber-200 bg-amber-50"
+          ? "border-red-200 bg-gradient-to-r from-red-50 to-rose-50/50"
+          : "border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50"
       )}
     >
       <div className="flex items-start gap-3">
-        {isCritical ? (
-          <XCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
-        ) : (
-          <Info className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-        )}
+        <div
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg mt-0.5",
+            isCritical ? "bg-red-100" : "bg-amber-100"
+          )}
+        >
+          {isCritical ? (
+            <XCircle className="h-4 w-4 text-red-500" />
+          ) : (
+            <Info className="h-4 w-4 text-amber-500" />
+          )}
+        </div>
         <div>
           <span
             className={cn(
-              "text-xs font-semibold uppercase tracking-wider",
+              "text-xs font-bold uppercase tracking-wider",
               isCritical ? "text-red-600" : "text-amber-600"
             )}
           >
-            {isCritical ? "Erreur" : "À vérifier"}
+            {isCritical ? "Erreur critique" : "A verifier"}
           </span>
           <p
             className={cn(
-              "text-sm mt-0.5",
+              "text-sm mt-1 leading-relaxed",
               isCritical ? "text-red-800" : "text-amber-800"
             )}
           >
@@ -325,67 +394,90 @@ function AnomalyCard({ anomaly }: { anomaly: any }) {
   );
 }
 
-function PageResultCard({ page }: { page: any }) {
+function PageResultCard({ page, index }: { page: any; index: number }) {
   const [open, setOpen] = useState(page.status === "FLAGGED");
-  const anomalies = page.anomalies?.filter(
-    (a: any) => a.severity !== "SYSTEM_ERROR"
-  ) || [];
+  const anomalies =
+    page.anomalies?.filter((a: any) => a.severity !== "SYSTEM_ERROR") || [];
   const statusConfig = {
     CLEAN: {
       icon: CheckCircle2,
       color: "text-emerald-500",
       bg: "bg-emerald-50",
+      badgeBg: "bg-emerald-100",
       label: "OK",
     },
     FLAGGED: {
       icon: AlertTriangle,
       color: "text-amber-500",
       bg: "bg-amber-50",
+      badgeBg: "bg-amber-100",
       label: `${anomalies.length} anomalie${anomalies.length > 1 ? "s" : ""}`,
     },
     UNREADABLE: {
       icon: XCircle,
       color: "text-red-500",
       bg: "bg-red-50",
+      badgeBg: "bg-red-100",
       label: "Illisible",
     },
   };
-  const config = statusConfig[page.status as keyof typeof statusConfig] || statusConfig.CLEAN;
+  const config =
+    statusConfig[page.status as keyof typeof statusConfig] ||
+    statusConfig.CLEAN;
   const Icon = config.icon;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+    <motion.div
+      initial={{ opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.03 }}
+      className="rounded-xl border border-slate-200 bg-white overflow-hidden transition-all duration-200 hover:shadow-[0_4px_16px_-4px_rgba(37,99,235,0.08)] active:scale-[0.995]"
+    >
       <button
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50 transition-colors"
+        className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50/50 transition-colors cursor-pointer"
       >
-        <Icon className={cn("h-5 w-5 shrink-0", config.color)} />
-        <span className="text-sm font-medium text-slate-900 flex-1">
+        <div
+          className={cn(
+            "flex h-8 w-8 items-center justify-center rounded-lg shrink-0",
+            config.badgeBg
+          )}
+        >
+          <Icon className={cn("h-4 w-4", config.color)} />
+        </div>
+        <span className="text-sm font-semibold text-slate-900 flex-1">
           Page {page.page_number}
         </span>
         <span
           className={cn(
-            "rounded-full px-2.5 py-0.5 text-xs font-medium",
+            "rounded-full px-3 py-1 text-xs font-medium",
             config.bg,
             config.color
           )}
         >
           {config.label}
         </span>
-        {anomalies.length > 0 &&
-          (open ? (
-            <ChevronDown className="h-4 w-4 text-slate-400" />
-          ) : (
-            <ChevronRight className="h-4 w-4 text-slate-400" />
-          ))}
+        {anomalies.length > 0 && (
+          <div className="text-slate-400 transition-transform duration-200">
+            {open ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4" />
+            )}
+          </div>
+        )}
       </button>
       {open && anomalies.length > 0 && (
-        <div className="border-t border-slate-100 px-5 py-3 space-y-2">
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          className="border-t border-slate-100 px-5 py-4 space-y-2 bg-slate-50/30"
+        >
           {anomalies.map((a: any, i: number) => (
             <AnomalyCard key={i} anomaly={a} />
           ))}
-        </div>
+        </motion.div>
       )}
-    </div>
+    </motion.div>
   );
 }
