@@ -12,10 +12,7 @@ services:
           name: regatta-db
           property: connectionString
       - key: REDIS_URL
-        fromService:
-          name: regatta-redis
-          type: redis
-          property: connectionString
+        sync: false
       - key: MISTRAL_API_KEY
         sync: false
       - key: GEMINI_API_KEY
@@ -48,10 +45,7 @@ services:
           name: regatta-db
           property: connectionString
       - key: REDIS_URL
-        fromService:
-          name: regatta-redis
-          type: redis
-          property: connectionString
+        sync: false
       - key: MISTRAL_API_KEY
         sync: false
       - key: GEMINI_API_KEY
@@ -84,6 +78,3 @@ databases:
     databaseName: regatta
     user: regatta
 
-redis:
-  - name: regatta-redis
-    plan: starter
