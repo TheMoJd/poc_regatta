@@ -15,6 +15,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
+# Créer public/ s'il n'existe pas (Next.js ne le crée pas automatiquement)
+RUN mkdir -p public
 RUN npm run build
 
 # ── Stage 3: Production ──
