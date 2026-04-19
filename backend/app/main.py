@@ -18,6 +18,7 @@ app = FastAPI(
 # CORS — origines autorisées (dev + prod)
 cors_origins = [
     "http://localhost:3000",
+    "http://localhost:3001",  # Si le port 3000 est occupé
 ]
 # En prod, ajouter l'URL du frontend Render via env var
 frontend_url = os.getenv("FRONTEND_URL")

@@ -1,0 +1,18 @@
+# Caddyfile — Reverse proxy avec HTTPS automatique via Let's Encrypt
+#
+# Remplace "regatta.app" et "api.regatta.app" par tes propres domaines.
+
+regatta.app {
+    reverse_proxy frontend:3000
+    encode gzip zstd
+}
+
+api.regatta.app {
+    reverse_proxy backend:8000
+    encode gzip zstd
+
+    # Limite de taille pour les uploads PDF
+    request_body {
+        max_size 50MB
+    }
+}
