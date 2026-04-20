@@ -103,10 +103,10 @@ export default function LoginPage() {
       </div>
 
       {/* Right panel — form */}
-      <div className="flex w-full lg:w-1/2 items-center justify-center p-8 bg-slate-50/50 dot-pattern">
+      <div className="flex w-full lg:w-1/2 items-center justify-center p-4 sm:p-6 lg:p-8 bg-slate-50/50 dot-pattern">
         <div className="w-full max-w-[420px] animate-fade-in">
           {/* Mobile logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-10">
+          <div className="lg:hidden flex items-center gap-3 mb-6 sm:mb-10">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white shadow-glow">
               <Shield className="h-5 w-5" />
             </div>
@@ -114,7 +114,7 @@ export default function LoginPage() {
           </div>
 
           {/* Card */}
-          <div className="rounded-2xl bg-white border border-slate-200/80 shadow-soft p-8">
+          <div className="rounded-2xl bg-white border border-slate-200/80 shadow-soft p-6 sm:p-8">
             <h2 className="text-2xl font-bold text-slate-900">Connexion</h2>
             <p className="mt-2 text-sm text-slate-500">
               Connectez-vous pour acceder a votre espace d&apos;audit.

@@ -1,73 +1,81 @@
-# Regatta — Frontend
+# Redline AI — Frontend
 
-Next.js 14 + TypeScript + Tailwind CSS frontend for the Regatta Financial Audit platform.
+Next.js 14 (App Router) + TypeScript + Tailwind CSS. Interface web de la plateforme d'audit financier.
 
-## Quick Start
+## Quick Start (dev local)
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Start the dev server
 npm run dev
 ```
 
-Open `http://localhost:3000`. Make sure the backend API is running on `http://localhost:8000`.
+Ouvre `http://localhost:3000`. Le backend doit tourner sur `http://localhost:8000`.
 
-## Project Structure
+## Structure
 
 ```
 src/
-├── app/                          # Next.js App Router
-│   ├── layout.tsx                # Root layout + global styles
-│   ├── providers.tsx             # React Query + Toaster
-│   ├── page.tsx                  # Redirect to /dashboard
-│   ├── login/page.tsx            # Login page
-│   ├── register/page.tsx         # Register page
-│   ├── settings/page.tsx         # Organization + profile settings
+├── app/                              # Next.js App Router
+│   ├── layout.tsx                    # Root layout + fonts + providers
+│   ├── providers.tsx                 # TanStack Query + Sonner toaster
+│   ├── page.tsx                      # Redirect → /dashboard
+│   ├── login/page.tsx                # Page de connexion
+│   ├── register/page.tsx             # Création compte + organisation
+│   ├── settings/page.tsx             # Profil + organisation
 │   └── dashboard/
-│       ├── layout.tsx            # Sidebar + AuthGuard
-│       ├── page.tsx              # Document list + upload dropzone
-│       ├── documents/[id]/page.tsx  # Document detail + audit history
-│       └── audits/[id]/page.tsx     # Audit progress + results
+│       ├── layout.tsx                # Sidebar + AuthGuard
+│       ├── page.tsx                  # Liste documents + upload
+│       ├── documents/[id]/page.tsx   # Détail document + historique audits
+│       └── audits/[id]/page.tsx      # Progression live → résultats
 ├── components/
-│   ├── AuthGuard.tsx             # JWT auth check + redirect
-│   ├── Sidebar.tsx               # Navigation sidebar
-│   └── UploadDropzone.tsx        # Drag-and-drop PDF upload
+│   ├── AuthGuard.tsx                 # Vérifie JWT, redirige si non auth
+│   ├── Sidebar.tsx                   # Navigation
+│   └── UploadDropzone.tsx            # Drag-and-drop PDF
 └── lib/
-    ├── api.ts                    # Axios client + all API calls
-    ├── store.ts                  # Zustand auth store
-    └── utils.ts                  # cn(), formatBytes(), formatDate()
+    ├── api.ts                        # Client Axios + tous les appels API
+    ├── store.ts                      # Store Zustand (auth)
+    └── utils.ts                      # cn(), formatBytes(), formatDate()
 ```
 
-## Tech Stack
+## Stack
 
-- **Next.js 14** — App Router, server/client components
-- **TypeScript** — Type safety
-- **Tailwind CSS** — Utility-first styling
-- **TanStack Query** — Server state management + polling
-- **Zustand** — Client state (auth)
-- **Axios** — HTTP client with JWT interceptor
-- **Framer Motion** — Animations
-- **Lucide React** — Icons
-- **Sonner** — Toast notifications
-- **React Dropzone** — File upload
+- **Next.js 14** — App Router, Server + Client Components
+- **TypeScript** — typage strict
+- **Tailwind CSS** — utility-first + tokens couleur custom
+- **TanStack Query** — server state + polling audits
+- **Zustand** — client state (JWT, user)
+- **Axios** — HTTP + interceptor JWT + auto-refresh
+- **Framer Motion** — animations
+- **Lucide React** — icônes
+- **Sonner** — toast notifications
+- **React Dropzone** — upload fichiers
 
-## Environment Variables
+## Variables d'environnement
 
-Create `.env.local`:
+Fichier `.env.local` :
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
+En prod, cette variable est passée **au build Docker** (ARG dans le Dockerfile) car Next.js inline les `NEXT_PUBLIC_*` dans le bundle client à la compilation.
+
 ## Pages
 
 | Route | Description |
 |-------|-------------|
-| `/login` | Split-screen login with branding |
-| `/register` | Account + organization creation |
-| `/dashboard` | Document list + drag-and-drop upload |
-| `/dashboard/documents/[id]` | Document detail + audit history |
-| `/dashboard/audits/[id]` | Live progress → audit results |
-| `/settings` | Organization + profile info |
+| `/login` | Login split-screen avec branding |
+| `/register` | Création compte + organisation |
+| `/dashboard` | Liste documents + dropzone upload |
+| `/dashboard/documents/[id]` | Détail doc + historique audits |
+| `/dashboard/audits/[id]` | Progression temps réel → résultats complets |
+| `/settings` | Profil utilisateur + organisation |
+
+## Build production
+
+```bash
+npm run build           # Build Next.js (output: standalone)
+npm run start           # Lance le serveur de prod
+```
+
+Le Docker build (`frontend/Dockerfile`) utilise un multi-stage (deps → builder → runner) pour une image finale ~200 MB.

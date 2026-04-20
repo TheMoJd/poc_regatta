@@ -9,7 +9,7 @@ export default function DashboardLayout({
   return (
     <AuthGuard>
       <Sidebar />
-      <main className="ml-64 min-h-screen">{children}</main>
+      <main className="min-h-screen lg:ml-64 pt-14 lg:pt-0">{children}</main>
     </AuthGuard>
   );
 }

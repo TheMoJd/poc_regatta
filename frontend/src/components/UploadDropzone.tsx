@@ -57,7 +57,7 @@ export function UploadDropzone({
     <div
       {...getRootProps()}
       className={cn(
-        "relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 transition-all duration-300 cursor-pointer group overflow-hidden",
+        "relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 sm:p-10 transition-all duration-300 cursor-pointer group overflow-hidden",
         isDragActive
           ? "border-brand-400 bg-brand-50/80 shadow-glow scale-[1.01]"
           : "border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/20 hover:shadow-soft",
@@ -96,12 +96,15 @@ export function UploadDropzone({
                 ? "Deposez votre PDF ici"
                 : "Glissez-deposez un PDF"}
             </p>
-            <p className="mt-1.5 text-xs text-slate-400">
+            <p className="mt-1.5 text-xs text-slate-400 px-2">
               ou{" "}
               <span className="text-brand-600 font-medium">
                 cliquez pour selectionner
-              </span>{" "}
-              — PDF uniquement, max 50 MB
+              </span>
+              <span className="hidden sm:inline"> — PDF uniquement, max 50 MB</span>
+              <span className="sm:hidden block mt-0.5 text-slate-300">
+                PDF uniquement, max 50 MB
+              </span>
             </p>
           </motion.div>
         ) : (

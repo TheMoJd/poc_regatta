@@ -16,7 +16,7 @@ export default function SettingsPage() {
   return (
     <AuthGuard>
       <Sidebar />
-      <main className="ml-64 min-h-screen p-8">
+      <main className="min-h-screen lg:ml-64 pt-14 lg:pt-0 p-4 sm:p-6 lg:p-8">
         <SettingsContent />
       </main>
     </AuthGuard>
@@ -28,8 +28,8 @@ function SettingsContent() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-slate-900">Parametres</h1>
+      <div className="mb-6 sm:mb-8">
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Parametres</h1>
         <p className="mt-1 text-sm text-slate-500">
           Gerez votre profil et votre organisation.
         </p>
@@ -37,7 +37,7 @@ function SettingsContent() {
 
       {/* Organization */}
       <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden mb-6 transition-all duration-200 hover:shadow-[0_4px_16px_-4px_rgba(37,99,235,0.06)]">
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+        <div className="flex items-center gap-3 px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/50">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-100 to-indigo-100">
             <Building2 className="h-5 w-5 text-brand-600" />
           </div>
@@ -50,13 +50,13 @@ function SettingsContent() {
             </p>
           </div>
         </div>
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-              <Building2 className="h-6 w-6" />
+            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <Building2 className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 truncate">
                 {user?.organization_name || "—"}
               </p>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -69,7 +69,7 @@ function SettingsContent() {
 
       {/* Profile */}
       <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden transition-all duration-200 hover:shadow-[0_4px_16px_-4px_rgba(37,99,235,0.06)]">
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+        <div className="flex items-center gap-3 px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/50">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-100 to-indigo-100">
             <Users className="h-5 w-5 text-brand-600" />
           </div>
@@ -80,7 +80,7 @@ function SettingsContent() {
             </p>
           </div>
         </div>
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-5">
           <ProfileField
             icon={User}
             label="Nom complet"
@@ -121,9 +121,9 @@ function ProfileField({
       <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-50 shrink-0">
         <Icon className="h-4 w-4 text-slate-400" />
       </div>
-      <div>
+      <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-slate-400">{label}</p>
-        <p className={`text-sm font-medium text-slate-900 ${capitalize ? "capitalize" : ""}`}>
+        <p className={`text-sm font-medium text-slate-900 break-words ${capitalize ? "capitalize" : ""}`}>
           {value}
         </p>
       </div>

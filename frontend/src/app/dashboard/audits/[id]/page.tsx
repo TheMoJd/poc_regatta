@@ -59,30 +59,30 @@ export default function AuditPage() {
   };
 
   return (
-    <div className="p-8 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Back nav */}
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 mb-6 transition-colors group"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 mb-4 sm:mb-6 transition-colors group"
       >
         <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
         Retour au dashboard
       </Link>
 
-      {/* Header */}
-      <div className="flex items-start justify-between mb-8">
+      {/* Header — stacks vertically on mobile */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-6 sm:mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             Resultats de l&apos;audit
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-xs sm:text-sm text-slate-400">
             {progress?.started_at && formatDate(progress.started_at)}
           </p>
         </div>
         {status === "COMPLETED" && (
           <button
             onClick={handleDownloadPdf}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:from-brand-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-glow active:scale-[0.98]"
+            className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:from-brand-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-glow active:scale-[0.98]"
           >
             <Download className="h-4 w-4" />
             PDF annote
@@ -99,7 +99,7 @@ export default function AuditPage() {
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl border border-red-200 bg-gradient-to-br from-red-50 to-orange-50/30 p-8 text-center"
+          className="rounded-2xl border border-red-200 bg-gradient-to-br from-red-50 to-orange-50/30 p-6 sm:p-8 text-center"
         >
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100">
             <XCircle className="h-7 w-7 text-red-500" />
@@ -129,25 +129,25 @@ function ProgressCard({ progress }: { progress: any }) {
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-indigo-50/30 p-10 text-center relative overflow-hidden"
+      className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-indigo-50/30 p-6 sm:p-10 text-center relative overflow-hidden"
     >
       {/* Background decoration */}
       <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-bl from-brand-100/30 to-transparent rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none" />
       <div className="absolute bottom-0 left-0 w-48 h-48 bg-gradient-to-tr from-indigo-100/30 to-transparent rounded-full translate-y-1/2 -translate-x-1/2 pointer-events-none" />
 
       <div className="relative z-10">
-        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-brand-100 to-indigo-100 shadow-sm">
+        <div className="mx-auto mb-4 sm:mb-5 flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-brand-100 to-indigo-100 shadow-sm">
           {isProcessing ? (
-            <Zap className="h-9 w-9 text-brand-600 animate-pulse" />
+            <Zap className="h-8 w-8 sm:h-9 sm:w-9 text-brand-600 animate-pulse" />
           ) : (
-            <Loader2 className="h-9 w-9 text-brand-600 animate-spin" />
+            <Loader2 className="h-8 w-8 sm:h-9 sm:w-9 text-brand-600 animate-spin" />
           )}
         </div>
 
-        <h3 className="text-xl font-bold text-slate-900">
+        <h3 className="text-lg sm:text-xl font-bold text-slate-900">
           {isProcessing ? "Analyse en cours..." : "Preparation de l'audit..."}
         </h3>
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-2 text-sm text-slate-500 px-2">
           {isProcessing && total > 0
             ? `Page ${current} sur ${total}`
             : "L'audit va demarrer dans quelques instants"}
@@ -189,7 +189,7 @@ function AuditResults({ report }: { report: any }) {
       className="space-y-6"
     >
       {/* Summary metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         <MetricCard
           label="Pages analysees"
           value={summary.total_pages || 0}
@@ -227,7 +227,7 @@ function AuditResults({ report }: { report: any }) {
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50/50 px-6 py-5"
+          className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-green-50/50 px-4 sm:px-6 py-4 sm:py-5"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
@@ -247,7 +247,7 @@ function AuditResults({ report }: { report: any }) {
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50 px-6 py-5"
+          className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50 px-4 sm:px-6 py-4 sm:py-5"
         >
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100">
             <AlertTriangle className="h-5 w-5 text-amber-600" />
@@ -313,7 +313,7 @@ function MetricCard({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "rounded-2xl border border-t-2 p-4 transition-all duration-200 hover:-translate-y-0.5",
+        "rounded-2xl border border-t-2 p-3 sm:p-4 transition-all duration-200 hover:-translate-y-0.5",
         variant === "success" &&
           "border-emerald-100 border-t-emerald-500 bg-white hover:shadow-[0_4px_20px_-4px_rgba(16,185,129,0.12)]",
         variant === "warning" &&
@@ -322,11 +322,13 @@ function MetricCard({
           "border-slate-100 border-t-slate-400 bg-white hover:shadow-[0_4px_20px_-4px_rgba(100,116,139,0.1)]"
       )}
     >
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-medium text-slate-500">{label}</p>
+      <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+        <p className="text-[11px] sm:text-xs font-medium text-slate-500 truncate">
+          {label}
+        </p>
         <Icon
           className={cn(
-            "h-4 w-4",
+            "h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0",
             variant === "success" && "text-emerald-400",
             variant === "warning" && "text-amber-400",
             variant === "default" && "text-slate-300"
@@ -335,7 +337,7 @@ function MetricCard({
       </div>
       <p
         className={cn(
-          "text-3xl font-bold tabular-nums",
+          "text-2xl sm:text-3xl font-bold tabular-nums",
           variant === "success" && "text-emerald-700",
           variant === "warning" && "text-amber-700",
           variant === "default" && "text-slate-900"
@@ -352,7 +354,7 @@ function AnomalyCard({ anomaly }: { anomaly: any }) {
   return (
     <div
       className={cn(
-        "rounded-xl border px-5 py-4 transition-all",
+        "rounded-xl border px-4 sm:px-5 py-3 sm:py-4 transition-all",
         isCritical
           ? "border-red-200 bg-gradient-to-r from-red-50 to-rose-50/50"
           : "border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50"
@@ -435,7 +437,7 @@ function PageResultCard({ page, index }: { page: any; index: number }) {
     >
       <button
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-slate-50/50 transition-colors cursor-pointer"
+        className="flex w-full items-center gap-3 px-4 sm:px-5 py-3 sm:py-4 text-left hover:bg-slate-50/50 transition-colors cursor-pointer"
       >
         <div
           className={cn(
@@ -445,12 +447,12 @@ function PageResultCard({ page, index }: { page: any; index: number }) {
         >
           <Icon className={cn("h-4 w-4", config.color)} />
         </div>
-        <span className="text-sm font-semibold text-slate-900 flex-1">
+        <span className="text-sm font-semibold text-slate-900 flex-1 min-w-0 truncate">
           Page {page.page_number}
         </span>
         <span
           className={cn(
-            "rounded-full px-3 py-1 text-xs font-medium",
+            "rounded-full px-2.5 sm:px-3 py-1 text-xs font-medium shrink-0",
             config.bg,
             config.color
           )}
@@ -471,7 +473,7 @@ function PageResultCard({ page, index }: { page: any; index: number }) {
         <motion.div
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
-          className="border-t border-slate-100 px-5 py-4 space-y-2 bg-slate-50/30"
+          className="border-t border-slate-100 px-4 sm:px-5 py-3 sm:py-4 space-y-2 bg-slate-50/30"
         >
           {anomalies.map((a: any, i: number) => (
             <AnomalyCard key={i} anomaly={a} />

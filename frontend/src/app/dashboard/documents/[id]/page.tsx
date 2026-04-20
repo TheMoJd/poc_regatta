@@ -68,7 +68,7 @@ export default function DocumentDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="p-8 max-w-4xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
         <div className="h-5 w-32 rounded-lg bg-slate-100 animate-pulse mb-6" />
         <div className="flex items-start gap-4 mb-8">
           <div className="h-14 w-14 rounded-xl bg-slate-100 animate-pulse" />
@@ -84,7 +84,7 @@ export default function DocumentDetailPage() {
 
   if (!doc) {
     return (
-      <div className="p-8 text-center">
+      <div className="p-4 sm:p-6 lg:p-8 text-center">
         <div className="flex flex-col items-center gap-3 py-20">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
             <FileText className="h-6 w-6 text-slate-400" />
@@ -104,24 +104,26 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <div className="p-8 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 mb-6 transition-colors group"
+        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-700 mb-4 sm:mb-6 transition-colors group"
       >
         <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
         Retour au dashboard
       </Link>
 
-      {/* Document header */}
-      <div className="flex items-start justify-between mb-8">
-        <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-red-50 to-orange-50 text-red-500 border border-red-100/50">
-            <FileText className="h-7 w-7" />
+      {/* Document header — stack vertical on mobile */}
+      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-6 sm:mb-8">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-red-50 to-orange-50 text-red-500 border border-red-100/50">
+            <FileText className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">{doc.filename}</h1>
-            <div className="flex items-center gap-3 mt-1.5 text-sm text-slate-400">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">
+              {doc.filename}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs sm:text-sm text-slate-400">
               {doc.file_size && (
                 <span className="font-medium text-slate-500">
                   {formatBytes(doc.file_size)}
@@ -140,10 +142,10 @@ export default function DocumentDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:shrink-0">
           <button
             onClick={handleDownload}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-700 transition-all duration-200 cursor-pointer active:scale-[0.98]"
+            className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-500 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-700 transition-all duration-200 cursor-pointer active:scale-[0.98]"
           >
             <Download className="h-4 w-4" />
             Telecharger
@@ -151,7 +153,7 @@ export default function DocumentDetailPage() {
           <button
             onClick={handleStartAudit}
             disabled={launching}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:from-brand-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-glow disabled:opacity-50 active:scale-[0.98]"
+            className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:from-brand-700 hover:to-indigo-700 transition-all shadow-md hover:shadow-glow disabled:opacity-50 active:scale-[0.98]"
           >
             {launching ? (
               <Loader2 className="h-4 w-4 animate-spin" />
