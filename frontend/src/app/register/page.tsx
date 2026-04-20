@@ -67,7 +67,7 @@ export default function RegisterPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 backdrop-blur-sm border border-white/10">
               <Shield className="h-5 w-5" />
             </div>
-            <span className="text-xl font-bold tracking-tight">Regatta</span>
+            <span className="text-xl font-bold tracking-tight">Redline AI</span>
           </div>
 
           {/* Hero content */}
@@ -128,7 +128,7 @@ export default function RegisterPage() {
 
           {/* Footer */}
           <p className="text-sm text-blue-400/60">
-            &copy; {new Date().getFullYear()} Regatta. Tous droits reserves.
+            &copy; {new Date().getFullYear()} Redline AI. Tous droits reserves.
           </p>
         </div>
       </div>
@@ -141,7 +141,7 @@ export default function RegisterPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white shadow-glow">
               <Shield className="h-5 w-5" />
             </div>
-            <span className="text-xl font-bold text-slate-900">Regatta</span>
+            <span className="text-xl font-bold text-slate-900">Redline AI</span>
           </div>
 
           {/* Card */}

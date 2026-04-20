@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, documents, audits
 
 app = FastAPI(
-    title="Regatta — Financial Audit API",
+    title="Redline AI — Financial Audit API",
     version="1.0.0",
     description="API pour l'audit automatisé de documents financiers.",
 )

@@ -11,7 +11,7 @@ const ibmPlexSans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Regatta — Audit Financier IA",
+  title: "Redline AI — Audit Financier",
   description:
     "Plateforme d'audit automatise de documents financiers par intelligence artificielle. Detectez les erreurs, incoherences et anomalies en quelques secondes.",
   keywords: [
