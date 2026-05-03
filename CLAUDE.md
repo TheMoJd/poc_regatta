@@ -180,3 +180,5 @@ Configured via `render.yaml`. Because Render Background Workers aren't free, cre
 - **Tenant isolation:** Every DB query MUST filter by `organization_id`. Enforced in the service layer.
 - **Files:** Never serve files directly. Always use presigned URLs with short TTL.
 - **Core code:** `backend/app/core/` is the audit engine. Keep it independent from FastAPI/Celery — it should be importable and testable standalone.
+
+docker compose -f docker-compose.prod.yml up -d --build

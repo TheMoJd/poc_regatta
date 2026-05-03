@@ -1,3 +1,16 @@
+# Redline AI — Production Docker Compose
+#
+# Cette stack ne tourne plus en autonomie : elle dépend du reverse proxy Caddy
+# qui doit déjà tourner sur le VPS et gérer le routing HTTPS.
+#
+# Prérequis (à faire UNE SEULE FOIS sur le VPS) :
+#   1. docker network create web
+#   2. cd ~/apps/infra/caddy && docker compose up -d
+#
+# Démarrage de Redline AI :
+#   cd ~/apps/redline-ai
+#   docker compose -f docker-compose.prod.yml up -d --build
+
 services:
   # ── Backend API ──
   backend:
@@ -9,8 +22,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    ports:
-      - "8080:8000"
+    networks:
+      - web       # accessible par Caddy
+      - internal  # peut parler à db/redis
 
   # ── Celery Worker ──
   worker:
@@ -23,6 +37,8 @@ services:
       redis:
         condition: service_healthy
     command: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    networks:
+      - internal
 
   # ── Frontend ──
   frontend:
@@ -31,8 +47,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     restart: unless-stopped
-    ports:
-      - "80:3000"
+    networks:
+      - web       # accessible par Caddy
 
   # ── PostgreSQL ──
   db:
@@ -49,6 +65,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - internal
 
   # ── Redis ──
   redis:
@@ -61,6 +79,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - internal
+
+networks:
+  # Réseau partagé avec Caddy (créé hors de ce compose)
+  web:
+    external: true
+  # Réseau interne à Redline AI (DB, Redis, Worker)
+  internal:
+    driver: bridge
 
 volumes:
   pgdata:
