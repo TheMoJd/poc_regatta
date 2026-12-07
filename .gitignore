@@ -36,8 +36,9 @@ htmlcov/
 .tox/
 .nox/
 
-# mypy
+# mypy / ruff
 .mypy_cache/
+.ruff_cache/
 
 # pip
 pip-log.txt
@@ -68,6 +69,7 @@ next-env.d.ts
 .env.*.local
 .env.production
 .env.development
+.env.prod
 
 # ══════════════════════════════════════════════
 # IDE / Editor
@@ -120,9 +122,10 @@ logs/
 # Alembic generated (keep versions/ but not __pycache__)
 backend/alembic/__pycache__/
 
-# Claude Code
+# AI assistant files
 .claude/
 .claudeignore
+CLAUDE.md
 
 # Reference docs (not needed in prod)
 context and techniques/
