@@ -117,7 +117,7 @@ cd frontend && npm run lint && npm run build
 ```
 
 Dependencies are pinned: edit `backend/requirements.in`, then regenerate `backend/requirements.txt`
-(command at the top of the `.in` file).
+(command in its header).
 
 ## Deployment
 

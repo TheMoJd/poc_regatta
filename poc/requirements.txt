@@ -1,4 +1,6 @@
-# Pinned lock file generated from requirements.in (Python 3.11+).
+# Pinned lock file generated from requirements.in for Python 3.11 (see Dockerfile).
+#   pip install --dry-run --ignore-installed --python-version 3.11 --only-binary=:all: \
+#     --platform manylinux2014_x86_64 --report report.json -r requirements.in
 altair==6.4.0
 annotated-types==0.8.0
 anyio==4.16.0
@@ -29,8 +31,8 @@ jsonschema-specifications==2025.9.1
 MarkupSafe==3.0.4
 mistralai==1.12.4
 narwhals==2.30.0
-networkx==3.7
-numpy==2.5.5
+networkx==3.6.1
+numpy==2.4.6
 onnxruntime==1.32.0
 opentelemetry-api==1.46.1
 opentelemetry-exporter-http-transport==0.67b1

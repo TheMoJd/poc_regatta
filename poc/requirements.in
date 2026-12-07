@@ -1,3 +1,5 @@
+# Direct dependencies. requirements.txt is the pinned lock (regeneration command in its header).
+
 # Requirements pour le POC Financial Anomaly Detection
 
 # SDK Google Generative AI (Gemini)

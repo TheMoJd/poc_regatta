@@ -1,5 +1,4 @@
-# Direct dependencies. The pinned lock file is requirements.txt:
-#   pip install -r requirements.in && pip freeze --exclude ruff > requirements.txt
+# Direct dependencies. requirements.txt is the pinned lock (regeneration command in its header).
 
 # Web framework
 fastapi>=0.110.0

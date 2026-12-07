@@ -1,4 +1,6 @@
-# Pinned lock file generated from requirements.in (Python 3.11+).
+# Pinned lock file generated from requirements.in for Python 3.11 (see Dockerfile).
+#   pip install --dry-run --ignore-installed --python-version 3.11 --only-binary=:all: \
+#     --platform manylinux2014_x86_64 --report report.json -r requirements.in
 alembic==1.20.1
 amqp==5.4.2
 annotated-doc==0.0.7
@@ -43,8 +45,8 @@ kombu==5.7.0
 Mako==1.4.3
 MarkupSafe==3.0.4
 mistralai==1.12.4
-networkx==3.7
-numpy==2.5.5
+networkx==3.6.1
+numpy==2.4.6
 onnxruntime==1.32.0
 opentelemetry-api==1.46.1
 opentelemetry-exporter-http-transport==0.67b1
