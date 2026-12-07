@@ -7,6 +7,8 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: DATABASE_URL
         fromDatabase:
           name: regatta-db
@@ -40,6 +42,8 @@ services:
     dockerContext: ./backend
     dockerCommand: celery -A app.celery_app worker --loglevel=info --concurrency=2
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: DATABASE_URL
         fromDatabase:
           name: regatta-db
