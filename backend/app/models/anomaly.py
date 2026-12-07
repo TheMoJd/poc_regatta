@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import String, Integer, Text, ForeignKey
+from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,9 +12,7 @@ from app.database import Base
 class Anomaly(Base):
     __tablename__ = "anomalies"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     audit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("audits.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -22,7 +20,8 @@ class Anomaly(Base):
         String(50)  # MATH | SEMANTIC | CROSS_REF
     )
     severity: Mapped[str | None] = mapped_column(
-        String(50), index=True  # CRITICAL | LOW_CONFIDENCE
+        String(50),
+        index=True,  # CRITICAL | LOW_CONFIDENCE
     )
     description: Mapped[str | None] = mapped_column(Text)
     context: Mapped[str | None] = mapped_column(String(255))

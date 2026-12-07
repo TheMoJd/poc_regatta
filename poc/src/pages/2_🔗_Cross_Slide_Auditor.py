@@ -27,7 +27,9 @@ st.set_page_config(
 )
 
 st.title("🔗 Cross-Slide Auditor — Test isolé")
-st.markdown("Collez le markdown complet d'un document (toutes les pages) pour vérifier la **cohérence inter-pages**.")
+st.markdown(
+    "Collez le markdown complet d'un document (toutes les pages) pour vérifier la **cohérence inter-pages**."
+)
 st.divider()
 
 # ── Input ─────────────────────────────────────────
@@ -132,13 +134,10 @@ if run:
                 pages = finding.get("pages", [])
                 pages_str = ", ".join(str(p) for p in pages)
                 st.markdown(
-                    f"**:orange[CROSS-REF]** · pages {pages_str} · "
-                    f"{finding.get('description', '')}"
+                    f"**:orange[CROSS-REF]** · pages {pages_str} · {finding.get('description', '')}"
                 )
             elif f_type == "parse_error":
-                st.markdown(
-                    f"**:red[ERREUR]** · {finding.get('description', '')}"
-                )
+                st.markdown(f"**:red[ERREUR]** · {finding.get('description', '')}")
 
     # ── Debug ─────────────────────────────────────
 
@@ -147,7 +146,9 @@ if run:
     with st.expander("📤 Réponse JSON brute de Gemini", expanded=False):
         if result.raw_response:
             try:
-                formatted = json.dumps(json.loads(result.raw_response), indent=2, ensure_ascii=False)
+                formatted = json.dumps(
+                    json.loads(result.raw_response), indent=2, ensure_ascii=False
+                )
                 st.code(formatted, language="json")
             except (json.JSONDecodeError, TypeError):
                 st.text(result.raw_response)

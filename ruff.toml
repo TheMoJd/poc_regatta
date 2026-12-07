@@ -1,0 +1,13 @@
+target-version = "py311"
+line-length = 100
+extend-exclude = ["frontend"]
+
+[lint]
+# poc/ is the frozen Streamlit prototype: formatted, not linted
+exclude = ["poc/**"]
+select = ["E", "F", "W", "I", "B"]
+ignore = [
+    "E501",  # line length is handled by the formatter
+    "B008",  # FastAPI dependencies are declared as call defaults (Depends)
+    "E712",  # SQLAlchemy filters need `== True` comparisons
+]

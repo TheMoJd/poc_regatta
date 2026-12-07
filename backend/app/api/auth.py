@@ -9,22 +9,21 @@ from fastapi.security import OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user
 from app.config import settings
 from app.database import get_db
-from app.api.deps import get_current_user
 from app.models.user import User
 from app.schemas.auth import (
-    RegisterRequest,
-    LoginRequest,
     RefreshRequest,
+    RegisterRequest,
     TokenResponse,
     UserResponse,
 )
 from app.services.auth_service import (
-    register_user,
     authenticate_user,
     create_access_token,
     create_refresh_token,
+    register_user,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -42,7 +41,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
             organization_name=body.organization_name,
         )
     except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise HTTPException(status_code=409, detail=str(e)) from e
 
     return UserResponse(
         id=user.id,
@@ -86,7 +85,7 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
         if not user_id or token_type != "refresh":
             raise HTTPException(status_code=401, detail="Refresh token invalide")
     except JWTError:
-        raise HTTPException(status_code=401, detail="Refresh token invalide ou expiré")
+        raise HTTPException(status_code=401, detail="Refresh token invalide ou expiré") from None
 
     user = db.query(User).filter(User.id == uuid.UUID(user_id)).first()
     if not user or not user.is_active:

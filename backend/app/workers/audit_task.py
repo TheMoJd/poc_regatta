@@ -8,14 +8,14 @@ from datetime import datetime, timezone
 
 from app.celery_app import celery
 from app.config import settings
-from app.database import SessionLocal
-from app.models.audit import Audit
-from app.models.anomaly import Anomaly as AnomalyModel
-from app.models.document import Document
-from app.services.storage_service import StorageService
 from app.core.extractors.mistral_client import MistralOCRClient
 from app.core.orchestrator import AuditOrchestrator
 from app.core.pdf_annotator import PDFAnnotator
+from app.database import SessionLocal
+from app.models.anomaly import Anomaly as AnomalyModel
+from app.models.audit import Audit
+from app.models.document import Document
+from app.services.storage_service import StorageService
 
 logger = logging.getLogger(__name__)
 
@@ -85,9 +85,7 @@ def run_audit(self, audit_id: str, document_id: str):
 
         # 4. PDF annoté — code POC identique
         annotated_pdf = PDFAnnotator().annotate(pdf_bytes, report)
-        annotated_key = (
-            f"audits/{audit.organization_id}/{audit_id}/annotated.pdf"
-        )
+        annotated_key = f"audits/{audit.organization_id}/{audit_id}/annotated.pdf"
         storage.upload(annotated_key, annotated_pdf)
 
         # 5. Sauvegarder en BDD
@@ -111,7 +109,7 @@ def run_audit(self, audit_id: str, document_id: str):
             db.commit()
         except Exception:
             pass
-        raise self.retry(exc=e)
+        raise self.retry(exc=e) from e
     finally:
         db.close()
 
@@ -125,7 +123,24 @@ def _write_anomalies(db, audit, report):
         for a in page_result.anomalies:
             if a.severity == "SYSTEM_ERROR":
                 continue
-            anomalies.append(AnomalyModel(
+            anomalies.append(
+                AnomalyModel(
+                    audit_id=audit.id,
+                    category=a.category,
+                    severity=a.severity,
+                    description=a.description,
+                    context=a.context,
+                    page_number=a.page_number,
+                    search_terms=a.search_terms,
+                )
+            )
+
+    # Anomalies cross-slide
+    for a in report.cross_slide_anomalies:
+        if a.severity == "SYSTEM_ERROR":
+            continue
+        anomalies.append(
+            AnomalyModel(
                 audit_id=audit.id,
                 category=a.category,
                 severity=a.severity,
@@ -133,21 +148,8 @@ def _write_anomalies(db, audit, report):
                 context=a.context,
                 page_number=a.page_number,
                 search_terms=a.search_terms,
-            ))
-
-    # Anomalies cross-slide
-    for a in report.cross_slide_anomalies:
-        if a.severity == "SYSTEM_ERROR":
-            continue
-        anomalies.append(AnomalyModel(
-            audit_id=audit.id,
-            category=a.category,
-            severity=a.severity,
-            description=a.description,
-            context=a.context,
-            page_number=a.page_number,
-            search_terms=a.search_terms,
-        ))
+            )
+        )
 
     db.add_all(anomalies)
     db.commit()

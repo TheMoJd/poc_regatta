@@ -4,12 +4,11 @@ Tests unitaires pour app.services.storage_service.
 Tous les appels boto3/S3 sont mockés — pas besoin de MinIO.
 """
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
-from botocore.exceptions import ClientError
-
 from app.services.storage_service import StorageService
+from botocore.exceptions import ClientError
 
 
 @pytest.fixture()
@@ -71,9 +70,7 @@ class TestStorageService:
         result = service.download("docs/test.pdf")
 
         assert result == b"file-content"
-        mock_s3.get_object.assert_called_once_with(
-            Bucket=service.bucket, Key="docs/test.pdf"
-        )
+        mock_s3.get_object.assert_called_once_with(Bucket=service.bucket, Key="docs/test.pdf")
 
     def test_presigned_url(self, mock_s3):
         mock_s3.generate_presigned_url.return_value = "https://s3.local/signed-url"
@@ -91,6 +88,4 @@ class TestStorageService:
     def test_delete(self, mock_s3):
         service = StorageService()
         service.delete("docs/old.pdf")
-        mock_s3.delete_object.assert_called_once_with(
-            Bucket=service.bucket, Key="docs/old.pdf"
-        )
+        mock_s3.delete_object.assert_called_once_with(Bucket=service.bucket, Key="docs/old.pdf")

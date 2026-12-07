@@ -74,9 +74,7 @@ page_id = st.text_input(
 
 col_btn, col_info = st.columns([1, 3])
 with col_btn:
-    run = st.button(
-        "🔍 Lancer l'audit Sémantique", type="primary", use_container_width=True
-    )
+    run = st.button("🔍 Lancer l'audit Sémantique", type="primary", use_container_width=True)
 with col_info:
     st.caption(
         "L'agent Gemini analyse la cohérence entre le texte narratif et les tableaux, "
@@ -120,9 +118,7 @@ if run:
     if parse_errors:
         st.error("💥 La réponse Gemini n'a pas pu être parsée — résultats incomplets.")
     elif coherence_errors:
-        st.warning(
-            f"⚠️ {len(coherence_errors)} incohérence(s) texte↔tableau détectée(s)"
-        )
+        st.warning(f"⚠️ {len(coherence_errors)} incohérence(s) texte↔tableau détectée(s)")
     elif not result.findings:
         st.success("✅ Aucune anomalie détectée — page cohérente.")
     else:
@@ -152,9 +148,7 @@ if run:
                 color = "gray"
                 label = severity.upper()
 
-            st.markdown(
-                f"**:{color}[{label}]** — {finding.get('description', '')}"
-            )
+            st.markdown(f"**:{color}[{label}]** — {finding.get('description', '')}")
 
     # ── Réponse brute ────────────────────────────
 

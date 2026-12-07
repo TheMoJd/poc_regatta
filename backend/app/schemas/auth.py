@@ -1,6 +1,7 @@
 """Schemas Pydantic pour l'authentification."""
 
 import uuid
+
 from pydantic import BaseModel, EmailStr
 
 

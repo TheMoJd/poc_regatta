@@ -43,12 +43,15 @@ def retry_with_backoff(
 
     for attempt in range(1 + max_retries):
         if attempt > 0:
-            base_wait = min(2 ** attempt, 30)
+            base_wait = min(2**attempt, 30)
             jitter = random.uniform(0, base_wait * 0.5)
             wait = base_wait + jitter
             logger.warning(
                 "Retry %d/%d pour %s (attente %.1fs)",
-                attempt, max_retries, label, wait,
+                attempt,
+                max_retries,
+                label,
+                wait,
             )
             time.sleep(wait)
 

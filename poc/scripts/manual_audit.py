@@ -13,6 +13,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from src.agents.maths_auditor import MathsAuditor
@@ -100,6 +101,7 @@ def main():
     # Les tables extraites par Mistral OCR sont au format:
     #   id='tbl-X.md' content="| ... |" format_='markdown'
     import re
+
     table_ids = re.findall(r"id='(tbl-\d+\.md)'", md_content)
 
     if not table_ids:

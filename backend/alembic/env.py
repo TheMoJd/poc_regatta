@@ -5,13 +5,12 @@ Alembic env.py — configure les migrations avec les modèles SQLAlchemy.
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
-
 from app.config import settings
 from app.database import Base
 
 # Import tous les modèles pour qu'Alembic les détecte
-from app.models import Organization, User, Document, Audit, Anomaly  # noqa: F401
+from app.models import Anomaly, Audit, Document, Organization, User  # noqa: F401
+from sqlalchemy import engine_from_config, pool
 
 config = context.config
 

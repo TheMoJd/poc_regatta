@@ -8,16 +8,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.database import get_db
 from app.api.deps import get_current_org_id
-from app.models.audit import Audit
+from app.database import get_db
 from app.models.anomaly import Anomaly
+from app.models.audit import Audit
 from app.schemas.audit import (
-    AuditProgressResponse,
-    AuditResponse,
-    AuditReportResponse,
     AuditListResponse,
     AuditPdfResponse,
+    AuditProgressResponse,
+    AuditReportResponse,
+    AuditResponse,
 )
 from app.services.storage_service import StorageService
 
@@ -31,10 +31,14 @@ def get_audit_progress(
     db: Session = Depends(get_db),
 ):
     """Polling léger — retourne status + progression."""
-    audit = db.query(Audit).filter(
-        Audit.id == audit_id,
-        Audit.organization_id == org_id,
-    ).first()
+    audit = (
+        db.query(Audit)
+        .filter(
+            Audit.id == audit_id,
+            Audit.organization_id == org_id,
+        )
+        .first()
+    )
     if not audit:
         raise HTTPException(status_code=404, detail="Audit introuvable")
 
@@ -54,10 +58,14 @@ def get_audit_report(
     db: Session = Depends(get_db),
 ):
     """Retourne le rapport d'audit complet (JSONB)."""
-    audit = db.query(Audit).filter(
-        Audit.id == audit_id,
-        Audit.organization_id == org_id,
-    ).first()
+    audit = (
+        db.query(Audit)
+        .filter(
+            Audit.id == audit_id,
+            Audit.organization_id == org_id,
+        )
+        .first()
+    )
     if not audit:
         raise HTTPException(status_code=404, detail="Audit introuvable")
     if audit.status != "COMPLETED":
@@ -80,10 +88,14 @@ def get_audit_pdf(
     db: Session = Depends(get_db),
 ):
     """Retourne une presigned URL pour télécharger le PDF annoté."""
-    audit = db.query(Audit).filter(
-        Audit.id == audit_id,
-        Audit.organization_id == org_id,
-    ).first()
+    audit = (
+        db.query(Audit)
+        .filter(
+            Audit.id == audit_id,
+            Audit.organization_id == org_id,
+        )
+        .first()
+    )
     if not audit:
         raise HTTPException(status_code=404, detail="Audit introuvable")
     if not audit.annotated_pdf_key:
@@ -101,16 +113,18 @@ def get_audit(
     db: Session = Depends(get_db),
 ):
     """Récupère le statut et les métadonnées d'un audit."""
-    audit = db.query(Audit).filter(
-        Audit.id == audit_id,
-        Audit.organization_id == org_id,
-    ).first()
+    audit = (
+        db.query(Audit)
+        .filter(
+            Audit.id == audit_id,
+            Audit.organization_id == org_id,
+        )
+        .first()
+    )
     if not audit:
         raise HTTPException(status_code=404, detail="Audit introuvable")
 
-    anomaly_count = db.query(func.count(Anomaly.id)).filter(
-        Anomaly.audit_id == audit.id
-    ).scalar()
+    anomaly_count = db.query(func.count(Anomaly.id)).filter(Anomaly.audit_id == audit.id).scalar()
 
     return AuditResponse(
         id=audit.id,
@@ -145,9 +159,9 @@ def list_audits(
 
     results = []
     for audit in audits:
-        anomaly_count = db.query(func.count(Anomaly.id)).filter(
-            Anomaly.audit_id == audit.id
-        ).scalar()
+        anomaly_count = (
+            db.query(func.count(Anomaly.id)).filter(Anomaly.audit_id == audit.id).scalar()
+        )
         results.append(
             AuditResponse(
                 id=audit.id,
@@ -163,6 +177,4 @@ def list_audits(
             )
         )
 
-    return AuditListResponse(
-        audits=results, total=total, page=page, page_size=page_size
-    )
+    return AuditListResponse(audits=results, total=total, page=page, page_size=page_size)

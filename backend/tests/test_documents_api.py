@@ -7,11 +7,7 @@ Les appels S3 et Celery sont mockés.
 
 import io
 import uuid
-from unittest.mock import patch, MagicMock
-
-import pytest
-
-from app.models.document import Document
+from unittest.mock import MagicMock, patch
 
 
 class TestUploadDocument:
@@ -75,9 +71,7 @@ class TestListDocuments:
         assert data["documents"][0]["filename"] == "rapport.pdf"
 
     def test_list_pagination(self, client, auth_headers):
-        resp = client.get(
-            "/api/documents?page=1&page_size=5", headers=auth_headers
-        )
+        resp = client.get("/api/documents?page=1&page_size=5", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["page"] == 1
@@ -90,9 +84,7 @@ class TestListDocuments:
 
 class TestGetDocument:
     def test_get_document_success(self, client, auth_headers, document):
-        resp = client.get(
-            f"/api/documents/{document.id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/documents/{document.id}", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["filename"] == "rapport.pdf"
@@ -100,25 +92,19 @@ class TestGetDocument:
 
     def test_get_document_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/documents/{fake_id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/documents/{fake_id}", headers=auth_headers)
         assert resp.status_code == 404
 
     def test_get_deleted_document_returns_404(self, client, auth_headers, document, db):
         document.is_deleted = True
         db.commit()
-        resp = client.get(
-            f"/api/documents/{document.id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/documents/{document.id}", headers=auth_headers)
         assert resp.status_code == 404
 
 
 class TestDeleteDocument:
     def test_delete_success(self, client, auth_headers, document, db):
-        resp = client.delete(
-            f"/api/documents/{document.id}", headers=auth_headers
-        )
+        resp = client.delete(f"/api/documents/{document.id}", headers=auth_headers)
         assert resp.status_code == 204
 
         # Vérifier le soft-delete
@@ -127,17 +113,13 @@ class TestDeleteDocument:
 
     def test_delete_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.delete(
-            f"/api/documents/{fake_id}", headers=auth_headers
-        )
+        resp = client.delete(f"/api/documents/{fake_id}", headers=auth_headers)
         assert resp.status_code == 404
 
     def test_delete_already_deleted(self, client, auth_headers, document, db):
         document.is_deleted = True
         db.commit()
-        resp = client.delete(
-            f"/api/documents/{document.id}", headers=auth_headers
-        )
+        resp = client.delete(f"/api/documents/{document.id}", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -148,9 +130,7 @@ class TestDownloadDocument:
         mock_storage.presigned_url.return_value = "https://s3.local/signed-url"
         mock_storage_cls.return_value = mock_storage
 
-        resp = client.get(
-            f"/api/documents/{document.id}/download", headers=auth_headers
-        )
+        resp = client.get(f"/api/documents/{document.id}/download", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["url"] == "https://s3.local/signed-url"
@@ -158,9 +138,7 @@ class TestDownloadDocument:
 
     def test_download_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/documents/{fake_id}/download", headers=auth_headers
-        )
+        resp = client.get(f"/api/documents/{fake_id}/download", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -171,9 +149,7 @@ class TestStartAudit:
         mock_task.id = "celery-task-123"
         mock_run_audit.delay.return_value = mock_task
 
-        resp = client.post(
-            f"/api/documents/{document.id}/audit", headers=auth_headers
-        )
+        resp = client.post(f"/api/documents/{document.id}/audit", headers=auth_headers)
         assert resp.status_code == 202
         data = resp.json()
         assert data["status"] == "PENDING"
@@ -184,9 +160,7 @@ class TestStartAudit:
 
     def test_start_audit_document_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.post(
-            f"/api/documents/{fake_id}/audit", headers=auth_headers
-        )
+        resp = client.post(f"/api/documents/{fake_id}/audit", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -196,7 +170,7 @@ class TestTenantIsolation:
     def test_cannot_access_other_org_document(self, client, db, document):
         from app.models.organization import Organization
         from app.models.user import User
-        from app.services.auth_service import hash_password, create_access_token
+        from app.services.auth_service import create_access_token, hash_password
 
         # Créer une deuxième org + user
         other_org = Organization(name="Other Corp")
@@ -217,7 +191,5 @@ class TestTenantIsolation:
         other_headers = {"Authorization": f"Bearer {other_token}"}
 
         # Tenter d'accéder au document de la première org
-        resp = client.get(
-            f"/api/documents/{document.id}", headers=other_headers
-        )
+        resp = client.get(f"/api/documents/{document.id}", headers=other_headers)
         assert resp.status_code == 404

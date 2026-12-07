@@ -4,17 +4,18 @@ Main entry point for the Financial Audit POC
 This script demonstrates the PDF extraction pipeline using Mistral OCR.
 """
 
-import os
 import sys
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Fix Windows console encoding for emoji support
 if sys.platform == "win32":
     import io
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
+
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8")
 
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parent))
@@ -64,7 +65,7 @@ def main():
     # Extract content from PDF
     print("🚀 Starting OCR extraction...")
     print(f"   Model: {ocr_client.model}")
-    print(f"   Table Format: markdown")
+    print("   Table Format: markdown")
     print()
 
     try:
@@ -73,7 +74,7 @@ def main():
             table_format="markdown",
             extract_header=False,
             extract_footer=False,
-            include_images=True
+            include_images=True,
         )
 
         if extraction_result["status"] == "error":
@@ -126,6 +127,7 @@ def main():
     except Exception as e:
         print(f"❌ Unexpected error during extraction: {e}")
         import traceback
+
         traceback.print_exc()
         return 1
 

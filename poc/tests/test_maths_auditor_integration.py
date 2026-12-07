@@ -10,17 +10,18 @@ Usage:
 """
 
 import os
-import pytest
 from pathlib import Path
 
+import pytest
 from dotenv import load_dotenv
+
 load_dotenv()
 
 
 # Skip tous les tests si pas de clé API
 pytestmark = pytest.mark.skipif(
     not os.getenv("GEMINI_API_KEY"),
-    reason="GEMINI_API_KEY non définie — tests d'intégration ignorés"
+    reason="GEMINI_API_KEY non définie — tests d'intégration ignorés",
 )
 
 
@@ -28,6 +29,7 @@ pytestmark = pytest.mark.skipif(
 def auditor():
     """Instance MathsAuditor réutilisée pour tous les tests du module."""
     from src.agents.maths_auditor import MathsAuditor
+
     return MathsAuditor()
 
 
@@ -38,6 +40,7 @@ def load_fixture(name: str) -> str:
 # ══════════════════════════════════════════════
 # Tests d'intégration par fixture
 # ══════════════════════════════════════════════
+
 
 @pytest.mark.integration
 def test_correct_table_has_no_errors(auditor):
@@ -88,12 +91,15 @@ def test_multiple_errors_are_detected(auditor):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("fixture,expect_errors", [
-    ("pl_correct.md", False),
-    ("pl_sum_error.md", True),
-    ("pl_percentage_error.md", True),
-    ("pl_multiple_errors.md", True),
-])
+@pytest.mark.parametrize(
+    "fixture,expect_errors",
+    [
+        ("pl_correct.md", False),
+        ("pl_sum_error.md", True),
+        ("pl_percentage_error.md", True),
+        ("pl_multiple_errors.md", True),
+    ],
+)
 def test_parametrized_real_api(auditor, fixture, expect_errors):
     """Test parametrisé couvrant les 4 fixtures avec la vraie API."""
     result = auditor.audit_table(load_fixture(fixture), table_id=fixture)

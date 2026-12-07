@@ -11,19 +11,19 @@ Tests pytest pour l'agent SemanticAuditor.
 import json
 import os
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 from tests.conftest import (
-    build_gemini_text_response,
     SEMANTIC_MOCK_RESPONSES,
+    build_gemini_text_response,
 )
-
 
 # ──────────────────────────────────────────────
 # Helper : creer un SemanticAuditor pour les tests de methodes internes
 # ──────────────────────────────────────────────
+
 
 @pytest.fixture
 def auditor_instance():
@@ -31,6 +31,7 @@ def auditor_instance():
     with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
         with patch("src.agents.semantic_auditor.genai.Client"):
             from src.agents.semantic_auditor import SemanticAuditor
+
             return SemanticAuditor(api_key="test-key")
 
 
@@ -38,35 +39,38 @@ def auditor_instance():
 # CLASSE 1 : Test _parse_response_json()
 # ══════════════════════════════════════════════
 
+
 class TestParseResponseJson:
     """Teste la methode _parse_response_json() avec des JSON connus."""
 
     def test_all_pass_returns_empty(self, auditor_instance):
         """Quand tout est PASS et pas de faute, aucun finding."""
-        raw = json.dumps({
-            "coherence": [
-                {"valeur_texte": "136k€", "tableau_valeur": "136", "statut": "PASS"}
-            ],
-            "orthographe": [],
-        })
+        raw = json.dumps(
+            {
+                "coherence": [{"valeur_texte": "136k€", "tableau_valeur": "136", "statut": "PASS"}],
+                "orthographe": [],
+            }
+        )
         findings = auditor_instance._parse_response_json(raw)
         assert findings == []
 
     def test_fail_detected(self, auditor_instance):
         """Un statut FAIL doit produire un finding coherence_error."""
-        raw = json.dumps({
-            "coherence": [
-                {
-                    "texte": "EBITDA 150k€",
-                    "valeur_texte": "150k€",
-                    "tableau_valeur": "136",
-                    "tableau_ligne": "EBITDA",
-                    "tableau_colonne": "FY21",
-                    "statut": "FAIL",
-                }
-            ],
-            "orthographe": [],
-        })
+        raw = json.dumps(
+            {
+                "coherence": [
+                    {
+                        "texte": "EBITDA 150k€",
+                        "valeur_texte": "150k€",
+                        "tableau_valeur": "136",
+                        "tableau_ligne": "EBITDA",
+                        "tableau_colonne": "FY21",
+                        "statut": "FAIL",
+                    }
+                ],
+                "orthographe": [],
+            }
+        )
         findings = auditor_instance._parse_response_json(raw)
         assert len(findings) == 1
         assert findings[0]["type"] == "coherence_error"
@@ -76,17 +80,19 @@ class TestParseResponseJson:
 
     def test_info_detected(self, auditor_instance):
         """Un statut INFO doit produire un finding coherence_unverifiable."""
-        raw = json.dumps({
-            "coherence": [
-                {
-                    "valeur_texte": "275k€",
-                    "tableau_valeur": None,
-                    "statut": "INFO",
-                    "raison": "sous-detail absent",
-                }
-            ],
-            "orthographe": [],
-        })
+        raw = json.dumps(
+            {
+                "coherence": [
+                    {
+                        "valeur_texte": "275k€",
+                        "tableau_valeur": None,
+                        "statut": "INFO",
+                        "raison": "sous-detail absent",
+                    }
+                ],
+                "orthographe": [],
+            }
+        )
         findings = auditor_instance._parse_response_json(raw)
         assert len(findings) == 1
         assert findings[0]["type"] == "coherence_unverifiable"
@@ -94,16 +100,18 @@ class TestParseResponseJson:
 
     def test_spelling_error_detected(self, auditor_instance):
         """Une faute d'orthographe doit produire un finding spelling_error."""
-        raw = json.dumps({
-            "coherence": [],
-            "orthographe": [
-                {
-                    "extrait": "les vertures",
-                    "correction": "les ouvertures",
-                    "type": "faute",
-                }
-            ],
-        })
+        raw = json.dumps(
+            {
+                "coherence": [],
+                "orthographe": [
+                    {
+                        "extrait": "les vertures",
+                        "correction": "les ouvertures",
+                        "type": "faute",
+                    }
+                ],
+            }
+        )
         findings = auditor_instance._parse_response_json(raw)
         assert len(findings) == 1
         assert findings[0]["type"] == "spelling_error"
@@ -113,19 +121,29 @@ class TestParseResponseJson:
 
     def test_multiple_findings(self, auditor_instance):
         """Plusieurs findings de types differents doivent tous etre detectes."""
-        raw = json.dumps({
-            "coherence": [
-                {"valeur_texte": "150k€", "tableau_valeur": "136",
-                 "tableau_ligne": "EBITDA", "tableau_colonne": "FY21", "statut": "FAIL"},
-                {"valeur_texte": "275k€", "tableau_valeur": None,
-                 "statut": "INFO", "raison": "absent"},
-                {"valeur_texte": "2,896k€", "tableau_valeur": "2,896",
-                 "statut": "PASS"},
-            ],
-            "orthographe": [
-                {"extrait": "vertures", "correction": "ouvertures", "type": "faute"},
-            ],
-        })
+        raw = json.dumps(
+            {
+                "coherence": [
+                    {
+                        "valeur_texte": "150k€",
+                        "tableau_valeur": "136",
+                        "tableau_ligne": "EBITDA",
+                        "tableau_colonne": "FY21",
+                        "statut": "FAIL",
+                    },
+                    {
+                        "valeur_texte": "275k€",
+                        "tableau_valeur": None,
+                        "statut": "INFO",
+                        "raison": "absent",
+                    },
+                    {"valeur_texte": "2,896k€", "tableau_valeur": "2,896", "statut": "PASS"},
+                ],
+                "orthographe": [
+                    {"extrait": "vertures", "correction": "ouvertures", "type": "faute"},
+                ],
+            }
+        )
         findings = auditor_instance._parse_response_json(raw)
         # PASS est ignore, donc 3 findings: 1 FAIL + 1 INFO + 1 spelling
         assert len(findings) == 3
@@ -162,6 +180,7 @@ class TestParseResponseJson:
 # ══════════════════════════════════════════════
 # CLASSE 2 : Test _generate_summary()
 # ══════════════════════════════════════════════
+
 
 class TestGenerateSummary:
     """Teste la methode _generate_summary()."""
@@ -206,6 +225,7 @@ class TestGenerateSummary:
 # ══════════════════════════════════════════════
 # CLASSE 3 : Test audit_page() avec Gemini mocke
 # ══════════════════════════════════════════════
+
 
 class TestAuditPage:
     """Tests d'integration du pipeline complet avec API Gemini mockee."""
@@ -292,10 +312,13 @@ class TestAuditPage:
 
         assert result.page_id == "page_1"
 
-    @pytest.mark.parametrize("fixture_name,expected_has_findings", [
-        ("page_coherent", False),
-        ("page_semantic_errors", True),
-    ])
+    @pytest.mark.parametrize(
+        "fixture_name,expected_has_findings",
+        [
+            ("page_coherent", False),
+            ("page_semantic_errors", True),
+        ],
+    )
     def test_parametrized_finding_detection(
         self, mock_semantic_auditor, fixture_name, expected_has_findings
     ):
@@ -303,9 +326,9 @@ class TestAuditPage:
         auditor, mock_client = mock_semantic_auditor
         mock_client.models.generate_content.return_value = SEMANTIC_MOCK_RESPONSES[fixture_name]
 
-        md_content = (
-            Path(__file__).parent / "fixtures" / f"{fixture_name}.md"
-        ).read_text(encoding="utf-8")
+        md_content = (Path(__file__).parent / "fixtures" / f"{fixture_name}.md").read_text(
+            encoding="utf-8"
+        )
 
         result = auditor.audit_page(md_content, page_id=fixture_name)
 
@@ -319,6 +342,7 @@ class TestAuditPage:
 # ══════════════════════════════════════════════
 # CLASSE 4 : Cas limites
 # ══════════════════════════════════════════════
+
 
 class TestEdgeCases:
     """Cas limites et gestion d'erreurs."""
@@ -339,5 +363,6 @@ class TestEdgeCases:
         """SemanticAuditor doit lever ValueError si pas de cle API."""
         with patch.dict(os.environ, {}, clear=True):
             from src.agents.semantic_auditor import SemanticAuditor
+
             with pytest.raises(ValueError, match="GEMINI_API_KEY"):
                 SemanticAuditor()

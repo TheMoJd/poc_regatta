@@ -43,9 +43,7 @@ def create_access_token(user_id: uuid.UUID, org_id: uuid.UUID) -> str:
 
 
 def create_refresh_token(user_id: uuid.UUID, org_id: uuid.UUID) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(
-        days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
-    )
+    expire = datetime.now(timezone.utc) + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
     payload = {
         "sub": str(user_id),
         "org_id": str(org_id),

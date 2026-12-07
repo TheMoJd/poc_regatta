@@ -10,16 +10,15 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
-
-from src.core.utils import extract_table_markdown
+from src.agents.cross_checker import CrossSlideAuditResult
 from src.agents.maths_auditor import MathsAuditResult
 from src.agents.semantic_auditor import SemanticAuditResult
-from src.agents.cross_checker import CrossSlideAuditResult
-
+from src.core.utils import extract_table_markdown
 
 # ══════════════════════════════════════════════
 # CLASSE 1 : Test extract_table_markdown()
 # ══════════════════════════════════════════════
+
 
 class TestExtractTableMarkdown:
     """Teste la fonction utilitaire qui extrait le markdown brut des tables OCR."""
@@ -42,11 +41,7 @@ class TestExtractTableMarkdown:
 
     def test_ocr_object_format_single_quotes(self):
         """Le format avec apostrophes simples fonctionne aussi."""
-        raw = (
-            "id='tbl-0.md' content='"
-            "| Col1 | Col2 |\\n| --- | --- |"
-            "' format_='markdown'"
-        )
+        raw = "id='tbl-0.md' content='| Col1 | Col2 |\\n| --- | --- |' format_='markdown'"
         result = extract_table_markdown(raw)
         assert result.startswith("| Col1 |")
 
@@ -74,6 +69,7 @@ class TestExtractTableMarkdown:
 
 # -- Helpers pour construire les mocks --
 
+
 def _make_extraction_result(pages_data: list) -> dict:
     """Construit un dict extraction_result simulé."""
     tables_all = []
@@ -87,13 +83,15 @@ def _make_extraction_result(pages_data: list) -> dict:
             }
             page_tables.append(table)
             tables_all.append(table)
-        pages.append({
-            "page_number": page_num,
-            "content": f"Page {page_num} content",
-            "header": None,
-            "footer": None,
-            "tables": page_tables,
-        })
+        pages.append(
+            {
+                "page_number": page_num,
+                "content": f"Page {page_num} content",
+                "header": None,
+                "footer": None,
+                "tables": page_tables,
+            }
+        )
     return {
         "status": "success",
         "pages": pages,
@@ -135,15 +133,19 @@ def mock_orchestrator():
 
     Retourne (orchestrator, mock_ocr_client, mock_maths_auditor).
     """
-    with patch.dict(os.environ, {
-        "MISTRAL_API_KEY": "test-mistral-key",
-        "GEMINI_API_KEY": "test-gemini-key",
-    }):
-        with patch("src.core.orchestrator.MistralOCRClient") as MockOCR, \
-             patch("src.core.orchestrator.MathsAuditor") as MockMaths, \
-             patch("src.core.orchestrator.SemanticAuditor") as MockSemantic, \
-             patch("src.core.orchestrator.CrossSlideAuditor") as MockCrossSlide:
-
+    with patch.dict(
+        os.environ,
+        {
+            "MISTRAL_API_KEY": "test-mistral-key",
+            "GEMINI_API_KEY": "test-gemini-key",
+        },
+    ):
+        with (
+            patch("src.core.orchestrator.MistralOCRClient") as MockOCR,
+            patch("src.core.orchestrator.MathsAuditor") as MockMaths,
+            patch("src.core.orchestrator.SemanticAuditor") as MockSemantic,
+            patch("src.core.orchestrator.CrossSlideAuditor") as MockCrossSlide,
+        ):
             mock_ocr = MagicMock()
             mock_maths = MagicMock()
             mock_semantic = MagicMock()
@@ -165,6 +167,7 @@ def mock_orchestrator():
             )
 
             from src.core.orchestrator import AuditOrchestrator
+
             orchestrator = AuditOrchestrator(
                 mistral_api_key="test-mistral-key",
                 gemini_api_key="test-gemini-key",
@@ -181,9 +184,11 @@ class TestAuditOrchestrator:
         orch, mock_ocr, mock_maths = mock_orchestrator
 
         # OCR retourne 1 page avec 1 table
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+            ]
+        )
 
         # MathsAuditor ne trouve aucune erreur
         mock_maths.audit_table.return_value = MathsAuditResult(
@@ -208,20 +213,24 @@ class TestAuditOrchestrator:
         """Un document avec erreurs produit un rapport FLAGGED + anomalies."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+            ]
+        )
 
         mock_maths.audit_table.return_value = MathsAuditResult(
             table_id="page1_table1",
             executable_code="assert False",
             execution_result="FAIL - Ecart de 100",
             summary="1 erreur(s)",
-            errors_found=[{
-                "type": "calculation_error",
-                "description": "Revenue FY23: FAIL - Ecart de 100",
-                "severity": "high",
-            }],
+            errors_found=[
+                {
+                    "type": "calculation_error",
+                    "description": "Revenue FY23: FAIL - Ecart de 100",
+                    "severity": "high",
+                }
+            ],
             raw_response="Erreur détectée",
         )
 
@@ -254,10 +263,12 @@ class TestAuditOrchestrator:
         """Si MathsAuditor lève une exception, le pipeline continue."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-            (2, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+                (2, [SAMPLE_TABLE_MD]),
+            ]
+        )
 
         # Page 1 : l'audit crash
         # Page 2 : l'audit retourne un résultat propre
@@ -286,9 +297,11 @@ class TestAuditOrchestrator:
         """Une page sans tableaux est automatiquement CLEAN."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, []),  # pas de tables
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, []),  # pas de tables
+            ]
+        )
 
         report = orch.audit_pdf("input/test.pdf")
 
@@ -299,9 +312,11 @@ class TestAuditOrchestrator:
         """Plusieurs tables sur une page sont toutes auditées."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD, SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD, SAMPLE_TABLE_MD]),
+            ]
+        )
 
         mock_maths.audit_table.return_value = MathsAuditResult(
             table_id="t",
@@ -321,12 +336,18 @@ class TestAuditOrchestrator:
         """Le point d'entrée bytes (Streamlit) fonctionne."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_bytes.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_bytes.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+            ]
+        )
         mock_maths.audit_table.return_value = MathsAuditResult(
-            table_id="t", executable_code="ok", execution_result="PASS",
-            summary="OK", errors_found=[], raw_response="OK",
+            table_id="t",
+            executable_code="ok",
+            execution_result="PASS",
+            summary="OK",
+            errors_found=[],
+            raw_response="OK",
         )
 
         report = orch.audit_pdf_bytes(b"fake-pdf", "test.pdf")
@@ -340,19 +361,23 @@ class TestAuditOrchestrator:
         """to_dict() produit le format JSON conforme aux spécifications."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+            ]
+        )
         mock_maths.audit_table.return_value = MathsAuditResult(
             table_id="page1_table1",
             executable_code="ok",
             execution_result="FAIL",
             summary="1 erreur",
-            errors_found=[{
-                "type": "calculation_error",
-                "description": "FAIL",
-                "severity": "high",
-            }],
+            errors_found=[
+                {
+                    "type": "calculation_error",
+                    "description": "FAIL",
+                    "severity": "high",
+                }
+            ],
             raw_response="err",
         )
 
@@ -373,16 +398,25 @@ class TestAuditOrchestrator:
 
         # Structure d'une anomalie
         anomaly = page["anomalies"][0]
-        assert set(anomaly.keys()) == {"id", "category", "severity", "description", "context", "page_number"}
+        assert set(anomaly.keys()) == {
+            "id",
+            "category",
+            "severity",
+            "description",
+            "context",
+            "page_number",
+        }
 
     def test_error_ids_are_unique(self, mock_orchestrator):
         """Chaque anomalie a un id unique dans le rapport."""
         orch, mock_ocr, mock_maths = mock_orchestrator
 
-        mock_ocr.extract_from_file.return_value = _make_extraction_result([
-            (1, [SAMPLE_TABLE_MD]),
-            (2, [SAMPLE_TABLE_MD]),
-        ])
+        mock_ocr.extract_from_file.return_value = _make_extraction_result(
+            [
+                (1, [SAMPLE_TABLE_MD]),
+                (2, [SAMPLE_TABLE_MD]),
+            ]
+        )
         mock_maths.audit_table.return_value = MathsAuditResult(
             table_id="t",
             executable_code="ok",
@@ -397,7 +431,5 @@ class TestAuditOrchestrator:
 
         report = orch.audit_pdf("input/test.pdf")
 
-        all_ids = [
-            a.id for p in report.pages for a in p.anomalies
-        ]
+        all_ids = [a.id for p in report.pages for a in p.anomalies]
         assert len(all_ids) == len(set(all_ids))  # tous uniques

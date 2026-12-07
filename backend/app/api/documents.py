@@ -4,22 +4,22 @@ Router Documents — upload, list, get, delete, download.
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_org_id, get_current_user
 from app.config import settings
 from app.database import get_db
-from app.api.deps import get_current_user, get_current_org_id
-from app.models.user import User
-from app.models.document import Document
 from app.models.audit import Audit
+from app.models.document import Document
+from app.models.user import User
+from app.schemas.audit import AuditStartResponse
 from app.schemas.document import (
-    DocumentResponse,
     DocumentListResponse,
+    DocumentResponse,
     DocumentUploadResponse,
 )
-from app.schemas.audit import AuditStartResponse
 from app.services.storage_service import StorageService
 from app.workers.audit_task import run_audit
 
@@ -93,9 +93,7 @@ def list_documents(
 
     documents = []
     for doc in docs:
-        audit_count = db.query(func.count(Audit.id)).filter(
-            Audit.document_id == doc.id
-        ).scalar()
+        audit_count = db.query(func.count(Audit.id)).filter(Audit.document_id == doc.id).scalar()
         documents.append(
             DocumentResponse(
                 id=doc.id,
@@ -107,9 +105,7 @@ def list_documents(
             )
         )
 
-    return DocumentListResponse(
-        documents=documents, total=total, page=page, page_size=page_size
-    )
+    return DocumentListResponse(documents=documents, total=total, page=page, page_size=page_size)
 
 
 @router.get("/{document_id}", response_model=DocumentResponse)
@@ -119,17 +115,19 @@ def get_document(
     db: Session = Depends(get_db),
 ):
     """Récupère les métadonnées d'un document."""
-    doc = db.query(Document).filter(
-        Document.id == document_id,
-        Document.organization_id == org_id,
-        Document.is_deleted == False,
-    ).first()
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.organization_id == org_id,
+            Document.is_deleted == False,
+        )
+        .first()
+    )
     if not doc:
         raise HTTPException(status_code=404, detail="Document introuvable")
 
-    audit_count = db.query(func.count(Audit.id)).filter(
-        Audit.document_id == doc.id
-    ).scalar()
+    audit_count = db.query(func.count(Audit.id)).filter(Audit.document_id == doc.id).scalar()
 
     return DocumentResponse(
         id=doc.id,
@@ -148,11 +146,15 @@ def delete_document(
     db: Session = Depends(get_db),
 ):
     """Soft-delete un document."""
-    doc = db.query(Document).filter(
-        Document.id == document_id,
-        Document.organization_id == org_id,
-        Document.is_deleted == False,
-    ).first()
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.organization_id == org_id,
+            Document.is_deleted == False,
+        )
+        .first()
+    )
     if not doc:
         raise HTTPException(status_code=404, detail="Document introuvable")
 
@@ -167,11 +169,15 @@ def download_document(
     db: Session = Depends(get_db),
 ):
     """Retourne une presigned URL pour télécharger le PDF original."""
-    doc = db.query(Document).filter(
-        Document.id == document_id,
-        Document.organization_id == org_id,
-        Document.is_deleted == False,
-    ).first()
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.organization_id == org_id,
+            Document.is_deleted == False,
+        )
+        .first()
+    )
     if not doc:
         raise HTTPException(status_code=404, detail="Document introuvable")
 
@@ -192,11 +198,15 @@ def start_audit(
     db: Session = Depends(get_db),
 ):
     """Lance un audit en background via Celery. Retourne immédiatement."""
-    doc = db.query(Document).filter(
-        Document.id == document_id,
-        Document.organization_id == current_user.organization_id,
-        Document.is_deleted == False,
-    ).first()
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.organization_id == current_user.organization_id,
+            Document.is_deleted == False,
+        )
+        .first()
+    )
     if not doc:
         raise HTTPException(status_code=404, detail="Document introuvable")
 

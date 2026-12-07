@@ -7,7 +7,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, documents, audits
+from app.api import audits, auth, documents
 
 app = FastAPI(
     title="Redline AI — Financial Audit API",

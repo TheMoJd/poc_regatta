@@ -6,24 +6,19 @@ register_user, authenticate_user.
 """
 
 import uuid
-from datetime import datetime, timezone
 
 import pytest
-from jose import jwt
-
 from app.config import settings
 from app.services.auth_service import (
     _truncate_for_bcrypt,
-    hash_password,
-    verify_password,
+    authenticate_user,
     create_access_token,
     create_refresh_token,
+    hash_password,
     register_user,
-    authenticate_user,
+    verify_password,
 )
-from app.models.user import User
-from app.models.organization import Organization
-
+from jose import jwt
 
 # ---------------------------------------------------------------------------
 # Password hashing
@@ -73,9 +68,7 @@ class TestJWTTokens:
         org_id = uuid.uuid4()
         token = create_access_token(user_id, org_id)
 
-        payload = jwt.decode(
-            token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM]
-        )
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
         assert payload["sub"] == str(user_id)
         assert payload["org_id"] == str(org_id)
         assert payload["type"] == "access"
@@ -86,9 +79,7 @@ class TestJWTTokens:
         org_id = uuid.uuid4()
         token = create_refresh_token(user_id, org_id)
 
-        payload = jwt.decode(
-            token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM]
-        )
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
         assert payload["sub"] == str(user_id)
         assert payload["type"] == "refresh"
         assert "exp" in payload
@@ -146,7 +137,7 @@ class TestRegisterUser:
 
 class TestAuthenticateUser:
     def test_authenticate_valid_credentials(self, db, user):
-        from tests.conftest import TEST_PASSWORD, TEST_EMAIL
+        from tests.conftest import TEST_EMAIL, TEST_PASSWORD
 
         result = authenticate_user(db, TEST_EMAIL, TEST_PASSWORD)
         assert result is not None

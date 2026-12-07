@@ -30,15 +30,15 @@ logger = logging.getLogger(__name__)
 # ──────────────────────────────────────────────
 
 SEVERITY_COLORS: Dict[str, Tuple[float, float, float]] = {
-    "CRITICAL":       (0.94, 0.20, 0.20),  # Rouge — erreur confirmee
+    "CRITICAL": (0.94, 0.20, 0.20),  # Rouge — erreur confirmee
     "LOW_CONFIDENCE": (1.00, 0.55, 0.00),  # Orange — a verifier manuellement
 }
 
-DEFAULT_COLOR: Tuple[float, float, float] = (0.50, 0.50, 0.50)    # Gris
+DEFAULT_COLOR: Tuple[float, float, float] = (0.50, 0.50, 0.50)  # Gris
 
 BANNER_COLORS: Dict[str, Tuple[float, float, float]] = {
-    "CLEAN":      (0.30, 0.69, 0.31),
-    "FLAGGED":    (0.95, 0.55, 0.07),
+    "CLEAN": (0.30, 0.69, 0.31),
+    "FLAGGED": (0.95, 0.55, 0.07),
     "UNREADABLE": (0.83, 0.18, 0.18),
 }
 
@@ -132,7 +132,7 @@ class PDFAnnotator:
                     index.setdefault(pn, []).append(anomaly)
 
         for anomaly in report.cross_slide_anomalies:
-            for m in re.finditer(r'page(\d+)', anomaly.context):
+            for m in re.finditer(r"page(\d+)", anomaly.context):
                 pn = int(m.group(1))
                 index.setdefault(pn, []).append(anomaly)
 
@@ -161,7 +161,7 @@ class PDFAnnotator:
         color = self._color_for(anomaly)
         total = 0
 
-        for term in (anomaly.search_terms or []):
+        for term in anomaly.search_terms or []:
             rects = self._search_term(page, term)
             for rect in rects[:MAX_HIGHLIGHTS_PER_TERM]:
                 annot = page.add_highlight_annot(rect)
@@ -250,8 +250,10 @@ class PDFAnnotator:
         shape = page.new_shape()
         shape.draw_rect(border)
         shape.finish(
-            color=color, fill=None,
-            width=BORDER_WIDTH, stroke_opacity=BORDER_OPACITY,
+            color=color,
+            fill=None,
+            width=BORDER_WIDTH,
+            stroke_opacity=BORDER_OPACITY,
         )
         shape.commit(overlay=True)
 
@@ -321,11 +323,7 @@ class PDFAnnotator:
                 break
 
         # Normalisation numerique : retirer les espaces (normaux et insecables)
-        no_space = (
-            clean.replace(" ", "")
-            .replace("\u00a0", "")
-            .replace("\u202f", "")
-        )
+        no_space = clean.replace(" ", "").replace("\u00a0", "").replace("\u202f", "")
         for suffix in ("k€", "M€", "€", "k", "%", "pp"):
             no_space = no_space.replace(suffix, "")
         if no_space and no_space not in variants:
@@ -346,9 +344,7 @@ class PDFAnnotator:
 
         # Float -> int ("2100.0" -> "2100")
         try:
-            val = float(
-                no_space.replace(",", ".").replace("+", "")
-            )
+            val = float(no_space.replace(",", ".").replace("+", ""))
             int_val = int(val) if val == int(val) else None
 
             if int_val is not None:

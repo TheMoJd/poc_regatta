@@ -9,20 +9,18 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import create_engine, event, JSON
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.dialects.postgresql import JSONB
-from fastapi.testclient import TestClient
-
 from app.database import Base, get_db
 from app.main import app
+from app.models.anomaly import Anomaly
+from app.models.audit import Audit
+from app.models.document import Document
 from app.models.organization import Organization
 from app.models.user import User
-from app.models.document import Document
-from app.models.audit import Audit
-from app.models.anomaly import Anomaly
-from app.services.auth_service import hash_password, create_access_token
-
+from app.services.auth_service import create_access_token, hash_password
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event
+from sqlalchemy.dialects.sqlite import base as sqlite_base
+from sqlalchemy.orm import sessionmaker
 
 # ---------------------------------------------------------------------------
 # Base de données SQLite in-memory
@@ -37,14 +35,15 @@ engine = create_engine(
 
 # SQLite ne supporte pas JSONB — on le remplace par JSON pour les tests
 # Ce listener intercepte la compilation et redirige JSONB → JSON
-from sqlalchemy import event as sa_event
 
-@sa_event.listens_for(engine, "connect")
+
+@event.listens_for(engine, "connect")
 def _register_jsonb_adapter(dbapi_conn, connection_record):
     pass  # Le remplacement se fait au niveau du type compiler ci-dessous
 
+
 # Monkey-patch : forcer SQLAlchemy à compiler JSONB comme JSON pour SQLite
-from sqlalchemy.dialects.sqlite import base as sqlite_base
+
 sqlite_base.SQLiteTypeCompiler.visit_JSONB = sqlite_base.SQLiteTypeCompiler.visit_JSON
 
 

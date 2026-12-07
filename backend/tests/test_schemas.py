@@ -9,29 +9,26 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
-from pydantic import ValidationError
-
+from app.schemas.audit import (
+    AuditListResponse,
+    AuditPdfResponse,
+    AuditProgressResponse,
+    AuditReportResponse,
+    AuditResponse,
+    AuditStartResponse,
+)
 from app.schemas.auth import (
-    RegisterRequest,
     LoginRequest,
-    RefreshRequest,
+    RegisterRequest,
     TokenResponse,
     UserResponse,
 )
 from app.schemas.document import (
-    DocumentResponse,
     DocumentListResponse,
+    DocumentResponse,
     DocumentUploadResponse,
 )
-from app.schemas.audit import (
-    AuditStartResponse,
-    AuditProgressResponse,
-    AuditResponse,
-    AuditReportResponse,
-    AuditListResponse,
-    AuditPdfResponse,
-)
-
+from pydantic import ValidationError
 
 # ---------------------------------------------------------------------------
 # Auth schemas
@@ -152,9 +149,7 @@ class TestDocumentUploadResponse:
 
 class TestDocumentListResponse:
     def test_valid(self):
-        resp = DocumentListResponse(
-            documents=[], total=0, page=1, page_size=20
-        )
+        resp = DocumentListResponse(documents=[], total=0, page=1, page_size=20)
         assert resp.total == 0
         assert resp.page == 1
 
@@ -166,9 +161,7 @@ class TestDocumentListResponse:
 
 class TestAuditStartResponse:
     def test_valid(self):
-        resp = AuditStartResponse(
-            audit_id=uuid.uuid4(), status="PENDING"
-        )
+        resp = AuditStartResponse(audit_id=uuid.uuid4(), status="PENDING")
         assert resp.status == "PENDING"
 
 
@@ -252,7 +245,5 @@ class TestAuditPdfResponse:
 
 class TestAuditListResponse:
     def test_valid(self):
-        resp = AuditListResponse(
-            audits=[], total=0, page=1, page_size=20
-        )
+        resp = AuditListResponse(audits=[], total=0, page=1, page_size=20)
         assert resp.audits == []

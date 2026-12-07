@@ -14,13 +14,13 @@ logger = logging.getLogger(__name__)
 
 from google import genai
 from google.genai.types import (
-    Tool,
-    ToolCodeExecution,
     GenerateContentConfig,
     HttpOptions,
+    Tool,
+    ToolCodeExecution,
 )
 
-from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
+from src.core.utils import GEMINI_API_TIMEOUT, retry_with_backoff
 from src.prompts.maths_auditor_prompt import (
     MATHS_AUDITOR_SYSTEM_PROMPT,
     MATHS_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -30,6 +30,7 @@ from src.prompts.maths_auditor_prompt import (
 @dataclass
 class MathsAuditResult:
     """Résultat de l'audit mathématique."""
+
     table_id: str
     executable_code: Optional[str]
     execution_result: Optional[str]
@@ -74,19 +75,19 @@ class MathsAuditor:
         if cell is None:
             return None
         s = str(cell).strip()
-        if s in ('', '-', 'n.a.', 'n/a', 'N/A', 'NA'):
-            return None if s in ('n.a.', 'n/a', 'N/A', 'NA') else (0.0 if s == '-' else None)
-        if s.startswith('(') and s.endswith(')'):
-            s = '-' + s[1:-1]
-        s = s.replace('\u202f', '').replace('\xa0', '').replace(' ', '')
-        s = s.replace('€', '').replace('k', '').replace('K', '')
-        s = s.replace('%', '').replace('pp', '').replace('+', '').strip()
-        if ',' in s:
-            parts = s.split(',')
+        if s in ("", "-", "n.a.", "n/a", "N/A", "NA"):
+            return None if s in ("n.a.", "n/a", "N/A", "NA") else (0.0 if s == "-" else None)
+        if s.startswith("(") and s.endswith(")"):
+            s = "-" + s[1:-1]
+        s = s.replace("\u202f", "").replace("\xa0", "").replace(" ", "")
+        s = s.replace("€", "").replace("k", "").replace("K", "")
+        s = s.replace("%", "").replace("pp", "").replace("+", "").strip()
+        if "," in s:
+            parts = s.split(",")
             if len(parts[-1]) == 3 and parts[-1].isdigit():
-                s = s.replace(',', '')
+                s = s.replace(",", "")
             else:
-                s = s.replace(',', '.')
+                s = s.replace(",", ".")
         try:
             return float(s)
         except ValueError:
@@ -100,8 +101,9 @@ class MathsAuditor:
         pct_cols = []
         for h in headers:
             h_lower = h.lower()
-            if (any(kw in h_lower for kw in ['var', '%', 'evol', 'crois', 'delta', 'pp'])
-                    or re.search(r'\d{2}[-/.]\d{2}', h)):
+            if any(
+                kw in h_lower for kw in ["var", "%", "evol", "crois", "delta", "pp"]
+            ) or re.search(r"\d{2}[-/.]\d{2}", h):
                 pct_cols.append(h)
         return pct_cols
 
@@ -124,16 +126,16 @@ class MathsAuditor:
         Gère les headers multi-niveaux en ignorant les lignes partielles.
         Retourne {headers, row_order, data, pct_cols, col_groups}.
         """
-        lines = table_markdown.strip().split('\n')
+        lines = table_markdown.strip().split("\n")
         headers = []
         data = {}
         row_order = []
 
         for line in lines:
-            cells = [c.strip() for c in line.split('|') if c.strip()]
+            cells = [c.strip() for c in line.split("|") if c.strip()]
             if not cells:
                 continue
-            if all(set(c) <= set('- :') for c in cells):
+            if all(set(c) <= set("- :") for c in cells):
                 continue
             if len(cells) <= 1:
                 continue
@@ -252,15 +254,23 @@ class MathsAuditor:
                 f"Utilise ces groupes pour tes verifications horizontales si ils te semblent corrects."
             )
 
-        user_prompt = MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
-            headers=parsed["headers"],
-            row_order=parsed["row_order"],
-            pct_cols=parsed["pct_cols"],
-            data_dict=repr(parsed["data"]),
-        ) + col_groups_hint
+        user_prompt = (
+            MATHS_AUDITOR_USER_PROMPT_TEMPLATE.format(
+                headers=parsed["headers"],
+                row_order=parsed["row_order"],
+                pct_cols=parsed["pct_cols"],
+                data_dict=repr(parsed["data"]),
+            )
+            + col_groups_hint
+        )
 
         # État mutable capturé par la closure pour accumuler les résultats
-        state = {"executable_code": None, "execution_result": None, "raw_text": "", "errors_found": []}
+        state = {
+            "executable_code": None,
+            "execution_result": None,
+            "raw_text": "",
+            "errors_found": [],
+        }
 
         def _call_gemini():
             response = self.client.models.generate_content(
@@ -277,15 +287,18 @@ class MathsAuditor:
             execution_result = None
             text_parts = []
 
-            if hasattr(response, 'candidates') and response.candidates:
+            if hasattr(response, "candidates") and response.candidates:
                 for candidate in response.candidates:
-                    if hasattr(candidate, 'content') and candidate.content:
-                        for part in (candidate.content.parts or []):
-                            if hasattr(part, 'text') and part.text:
+                    if hasattr(candidate, "content") and candidate.content:
+                        for part in candidate.content.parts or []:
+                            if hasattr(part, "text") and part.text:
                                 text_parts.append(part.text)
-                            if hasattr(part, 'executable_code') and part.executable_code:
+                            if hasattr(part, "executable_code") and part.executable_code:
                                 executable_code = part.executable_code.code
-                            if hasattr(part, 'code_execution_result') and part.code_execution_result:
+                            if (
+                                hasattr(part, "code_execution_result")
+                                and part.code_execution_result
+                            ):
                                 execution_result = part.code_execution_result.output
 
             state["executable_code"] = executable_code
@@ -339,13 +352,15 @@ class MathsAuditor:
             return errors
 
         # Détecter les crashs du code généré par Gemini
-        if 'Traceback' in execution_result:
+        if "Traceback" in execution_result:
             logger.error("💥 Crash sandbox Gemini :\n%s", execution_result)
-            errors.append({
-                "type": "code_execution_error",
-                "description": "Le code de vérification a crashé pendant l'exécution",
-                "severity": "high"
-            })
+            errors.append(
+                {
+                    "type": "code_execution_error",
+                    "description": "Le code de vérification a crashé pendant l'exécution",
+                    "severity": "high",
+                }
+            )
             return errors
 
         # Tenter le parsing JSON structuré
@@ -377,7 +392,9 @@ class MathsAuditor:
 
         # Vérifications (seuls les FAIL sont attendus dans la sortie)
         for v in data.get("verifications", []):
-            if v.get("statut", "").upper() != "PASS":  # Skip PASS residuels si le modele en envoie encore
+            if (
+                v.get("statut", "").upper() != "PASS"
+            ):  # Skip PASS residuels si le modele en envoie encore
                 attendu = v.get("attendu")
                 affiche = v.get("affiche")
 
@@ -396,9 +413,17 @@ class MathsAuditor:
                 # Gemini ne suit pas toujours le prompt, on filtre côté Python
                 ligne_lower = v.get("ligne", "").lower()
                 ecart_desc = (v.get("ecart") or "").lower()
-                is_pct_check = any(kw in ligne_lower for kw in [
-                    "%", "ratio", "variation", "delta", "δ", "evol",
-                ]) or any(kw in ecart_desc for kw in ["point", "pp", "%"])
+                is_pct_check = any(
+                    kw in ligne_lower
+                    for kw in [
+                        "%",
+                        "ratio",
+                        "variation",
+                        "delta",
+                        "δ",
+                        "evol",
+                    ]
+                ) or any(kw in ecart_desc for kw in ["point", "pp", "%"])
                 if (
                     is_pct_check
                     and isinstance(attendu, (int, float))
@@ -413,13 +438,15 @@ class MathsAuditor:
                 )
                 if v.get("ecart"):
                     desc += f" — {v['ecart']}"
-                errors.append({
-                    "type": "calculation_error",
-                    "description": desc,
-                    "severity": "high",
-                    "affiche": affiche,
-                    "ligne": v.get("ligne", ""),
-                })
+                errors.append(
+                    {
+                        "type": "calculation_error",
+                        "description": desc,
+                        "severity": "high",
+                        "affiche": affiche,
+                        "ligne": v.get("ligne", ""),
+                    }
+                )
 
         # Valeurs INFO : ne garder que les items pertinents
         # Filtrer les "hors perimetre" (lignes %, colonnes variation) — ce sont des logs, pas des anomalies
@@ -430,18 +457,34 @@ class MathsAuditor:
             if "hors perimetre" in raison_lower or "hors périmètre" in raison_lower:
                 continue
             # Filtrer les ratios/variations — arrondis normaux en finance
-            is_ratio_or_variation = any(kw in raison_lower for kw in [
-                "ratio", "variation", "vérification ratio", "verification ratio",
-                "vérification variation", "verification variation",
-            ]) or any(kw in ligne_lower for kw in [
-                "%", "ratio", "variation", "delta", "δ", "evol",
-            ])
+            is_ratio_or_variation = any(
+                kw in raison_lower
+                for kw in [
+                    "ratio",
+                    "variation",
+                    "vérification ratio",
+                    "verification ratio",
+                    "vérification variation",
+                    "verification variation",
+                ]
+            ) or any(
+                kw in ligne_lower
+                for kw in [
+                    "%",
+                    "ratio",
+                    "variation",
+                    "delta",
+                    "δ",
+                    "evol",
+                ]
+            )
             if is_ratio_or_variation:
                 # Extraire l'écart numérique (formats: "calculé=X vs affiché=Y",
                 # "Calculé: X% ... Affiché: Y%", etc.)
                 num_match = re.search(
-                    r'calcul[ée]*\s*[=:]\s*([-\d.]+)%?\s*(?:vs|\.{3,})\s*affich[ée]*\s*[=:]\s*([-\d.]+)',
-                    raison, re.IGNORECASE,
+                    r"calcul[ée]*\s*[=:]\s*([-\d.]+)%?\s*(?:vs|\.{3,})\s*affich[ée]*\s*[=:]\s*([-\d.]+)",
+                    raison,
+                    re.IGNORECASE,
                 )
                 if num_match:
                     try:
@@ -456,7 +499,7 @@ class MathsAuditor:
                     continue
             # Ignorer les variations % avec écart numérique extractible <= 2pp
             pct_match = re.search(
-                r'([-\d.]+)\s*%\s*(?:vs|\.{3,})\s*([-\d.]+)\s*%',
+                r"([-\d.]+)\s*%\s*(?:vs|\.{3,})\s*([-\d.]+)\s*%",
                 raison,
             )
             if pct_match:
@@ -466,12 +509,14 @@ class MathsAuditor:
                         continue
                 except ValueError:
                     pass
-            errors.append({
-                "type": "manual_review_required",
-                "description": f"{item.get('ligne', '?')} : {item.get('raison', 'à vérifier')}",
-                "severity": "info",
-                "ligne": item.get("ligne", ""),
-            })
+            errors.append(
+                {
+                    "type": "manual_review_required",
+                    "description": f"{item.get('ligne', '?')} : {item.get('raison', 'à vérifier')}",
+                    "severity": "info",
+                    "ligne": item.get("ligne", ""),
+                }
+            )
 
         return errors
 
@@ -482,20 +527,16 @@ class MathsAuditor:
         Utilisé quand le modèle ne produit pas le marqueur JSON.
         """
         errors = []
-        for line in execution_result.split('\n'):
+        for line in execution_result.split("\n"):
             stripped = line.strip()
-            if stripped.upper().startswith('[INFO]'):
-                errors.append({
-                    "type": "manual_review_required",
-                    "description": stripped,
-                    "severity": "info"
-                })
-            elif 'FAIL' in line.upper():
-                errors.append({
-                    "type": "calculation_error",
-                    "description": stripped,
-                    "severity": "high"
-                })
+            if stripped.upper().startswith("[INFO]"):
+                errors.append(
+                    {"type": "manual_review_required", "description": stripped, "severity": "info"}
+                )
+            elif "FAIL" in line.upper():
+                errors.append(
+                    {"type": "calculation_error", "description": stripped, "severity": "high"}
+                )
         return errors
 
     def _generate_summary(self, response_text: str, errors: list[dict]) -> str:

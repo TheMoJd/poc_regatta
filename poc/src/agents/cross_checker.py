@@ -4,18 +4,16 @@ Utilise Gemini Pro avec sortie structurée Pydantic (sans code execution).
 Un seul appel API sur l'intégralité du markdown issu de l'OCR.
 """
 
-import json
 import logging
 import os
 from dataclasses import dataclass
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
-
 from google import genai
 from google.genai.types import GenerateContentConfig, HttpOptions
+from pydantic import BaseModel, Field
 
-from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
+from src.core.utils import GEMINI_API_TIMEOUT, retry_with_backoff
 from src.prompts.cross_slide_auditor_prompt import (
     CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT,
     CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -28,14 +26,13 @@ logger = logging.getLogger(__name__)
 # Modèles Pydantic — schéma de sortie structurée
 # ──────────────────────────────────────────────
 
+
 class Incoherence(BaseModel):
     description: str = Field(
         description="Resume court de l'incoherence (1 phrase, < 120 caracteres)",
         max_length=150,
     )
-    pages: List[int] = Field(
-        description="Numéros des pages concernées"
-    )
+    pages: List[int] = Field(description="Numéros des pages concernées")
     details: str = Field(
         description="Valeurs factuelles comparees (ex: 'Page 1: 344 k€, Page 5: 569 k€')"
     )
@@ -51,11 +48,13 @@ class CrossSlideAuditResponse(BaseModel):
 # Dataclass résultat (format interne unifié)
 # ──────────────────────────────────────────────
 
+
 @dataclass
 class CrossSlideAuditResult:
     """Résultat de l'audit cross-slide d'un document."""
+
     document_id: str
-    findings: list[dict]    # {type, description, severity} — format unifié
+    findings: list[dict]  # {type, description, severity} — format unifié
     summary: str
     raw_response: str
 
@@ -63,6 +62,7 @@ class CrossSlideAuditResult:
 # ──────────────────────────────────────────────
 # Agent
 # ──────────────────────────────────────────────
+
 
 class CrossSlideAuditor:
     """
@@ -106,9 +106,7 @@ class CrossSlideAuditor:
                 raw_response="",
             )
 
-        user_prompt = CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE.format(
-            full_markdown=full_markdown
-        )
+        user_prompt = CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE.format(full_markdown=full_markdown)
 
         def _call_gemini():
             response = self.client.models.generate_content(
@@ -154,11 +152,13 @@ class CrossSlideAuditor:
             parsed = CrossSlideAuditResponse.model_validate_json(raw_json)
         except Exception as e:
             logger.error("Erreur parsing réponse cross-slide: %s", e)
-            return [{
-                "type": "parse_error",
-                "description": f"Réponse Gemini non parsable: {e}",
-                "severity": "high",
-            }]
+            return [
+                {
+                    "type": "parse_error",
+                    "description": f"Réponse Gemini non parsable: {e}",
+                    "severity": "high",
+                }
+            ]
 
         return self._convert_to_findings(parsed)
 
@@ -171,12 +171,14 @@ class CrossSlideAuditor:
         findings = []
         for inc in parsed.incoherences:
             pages_str = ", ".join(str(p) for p in inc.pages)
-            findings.append({
-                "type": "cross_reference",
-                "description": f"{inc.description} (pages {pages_str}) — {inc.details}",
-                "severity": "medium",
-                "pages": inc.pages,
-            })
+            findings.append(
+                {
+                    "type": "cross_reference",
+                    "description": f"{inc.description} (pages {pages_str}) — {inc.details}",
+                    "severity": "medium",
+                    "pages": inc.pages,
+                }
+            )
         return findings
 
     @staticmethod

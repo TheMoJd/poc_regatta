@@ -16,12 +16,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests.conftest import build_gemini_response, MOCK_RESPONSES
-
+from tests.conftest import MOCK_RESPONSES
 
 # ──────────────────────────────────────────────
 # Helper : creer un MathsAuditor pour les tests de methodes internes
 # ──────────────────────────────────────────────
+
 
 @pytest.fixture
 def auditor_instance():
@@ -29,12 +29,14 @@ def auditor_instance():
     with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
         with patch("src.agents.maths_auditor.genai.Client"):
             from src.agents.maths_auditor import MathsAuditor
+
             return MathsAuditor(api_key="test-key")
 
 
 # ══════════════════════════════════════════════
 # CLASSE 1 : Test _parse_json_output()
 # ══════════════════════════════════════════════
+
 
 def _make_json_output(verifications=None, info=None):
     """Helper : construit une sortie code execution avec le marqueur JSON."""
@@ -50,21 +52,43 @@ class TestParseJsonOutput:
 
     def test_all_pass_returns_empty(self, auditor_instance):
         """Quand toutes les verifications sont PASS, aucune erreur."""
-        output = _make_json_output(verifications=[
-            {"ligne": "Revenue FY22", "calcul": "1200+300", "attendu": 1500,
-             "affiche": 1500, "statut": "PASS", "ecart": None},
-            {"ligne": "Revenue FY23", "calcul": "1800+200", "attendu": 2000,
-             "affiche": 2000, "statut": "PASS", "ecart": None},
-        ])
+        output = _make_json_output(
+            verifications=[
+                {
+                    "ligne": "Revenue FY22",
+                    "calcul": "1200+300",
+                    "attendu": 1500,
+                    "affiche": 1500,
+                    "statut": "PASS",
+                    "ecart": None,
+                },
+                {
+                    "ligne": "Revenue FY23",
+                    "calcul": "1800+200",
+                    "attendu": 2000,
+                    "affiche": 2000,
+                    "statut": "PASS",
+                    "ecart": None,
+                },
+            ]
+        )
         result = auditor_instance._parse_json_output(output)
         assert result == []
 
     def test_fail_detected(self, auditor_instance):
         """Une verification FAIL produit une erreur calculation_error."""
-        output = _make_json_output(verifications=[
-            {"ligne": "Revenue FY23", "calcul": "1800+200", "attendu": 2000,
-             "affiche": 2100, "statut": "FAIL", "ecart": "Ecart de 100"},
-        ])
+        output = _make_json_output(
+            verifications=[
+                {
+                    "ligne": "Revenue FY23",
+                    "calcul": "1800+200",
+                    "attendu": 2000,
+                    "affiche": 2100,
+                    "statut": "FAIL",
+                    "ecart": "Ecart de 100",
+                },
+            ]
+        )
         result = auditor_instance._parse_json_output(output)
         assert len(result) == 1
         assert result[0]["type"] == "calculation_error"
@@ -76,22 +100,44 @@ class TestParseJsonOutput:
 
     def test_multiple_fails(self, auditor_instance):
         """Plusieurs FAIL produisent autant d'erreurs."""
-        output = _make_json_output(verifications=[
-            {"ligne": "Revenue", "calcul": "x", "attendu": 100,
-             "affiche": 200, "statut": "FAIL", "ecart": "Ecart"},
-            {"ligne": "COGS", "calcul": "y", "attendu": 50,
-             "affiche": 60, "statut": "FAIL", "ecart": "Ecart"},
-            {"ligne": "Marge", "calcul": "z", "attendu": 50,
-             "affiche": 50, "statut": "PASS", "ecart": None},
-        ])
+        output = _make_json_output(
+            verifications=[
+                {
+                    "ligne": "Revenue",
+                    "calcul": "x",
+                    "attendu": 100,
+                    "affiche": 200,
+                    "statut": "FAIL",
+                    "ecart": "Ecart",
+                },
+                {
+                    "ligne": "COGS",
+                    "calcul": "y",
+                    "attendu": 50,
+                    "affiche": 60,
+                    "statut": "FAIL",
+                    "ecart": "Ecart",
+                },
+                {
+                    "ligne": "Marge",
+                    "calcul": "z",
+                    "attendu": 50,
+                    "affiche": 50,
+                    "statut": "PASS",
+                    "ecart": None,
+                },
+            ]
+        )
         result = auditor_instance._parse_json_output(output)
         assert len(result) == 2
 
     def test_info_detected_as_manual_review(self, auditor_instance):
         """Les entrees info produisent des manual_review_required."""
-        output = _make_json_output(info=[
-            {"ligne": "Impots", "raison": "valeur n.a. — a verifier"},
-        ])
+        output = _make_json_output(
+            info=[
+                {"ligne": "Impots", "raison": "valeur n.a. — a verifier"},
+            ]
+        )
         result = auditor_instance._parse_json_output(output)
         assert len(result) == 1
         assert result[0]["type"] == "manual_review_required"
@@ -102,8 +148,14 @@ class TestParseJsonOutput:
         """Un mix de FAIL et INFO produit les deux types."""
         output = _make_json_output(
             verifications=[
-                {"ligne": "Rev", "calcul": "x", "attendu": 100,
-                 "affiche": 200, "statut": "FAIL", "ecart": "err"},
+                {
+                    "ligne": "Rev",
+                    "calcul": "x",
+                    "attendu": 100,
+                    "affiche": 200,
+                    "statut": "FAIL",
+                    "ecart": "err",
+                },
             ],
             info=[
                 {"ligne": "Tax", "raison": "n.a."},
@@ -129,10 +181,18 @@ class TestParseJsonOutput:
 
     def test_fail_without_ecart(self, auditor_instance):
         """Un FAIL sans ecart (null) produit une description sans tiret."""
-        output = _make_json_output(verifications=[
-            {"ligne": "Test", "calcul": "x", "attendu": 10,
-             "affiche": 20, "statut": "FAIL", "ecart": None},
-        ])
+        output = _make_json_output(
+            verifications=[
+                {
+                    "ligne": "Test",
+                    "calcul": "x",
+                    "attendu": 10,
+                    "affiche": 20,
+                    "statut": "FAIL",
+                    "ecart": None,
+                },
+            ]
+        )
         result = auditor_instance._parse_json_output(output)
         assert len(result) == 1
         assert "—" not in result[0]["description"]
@@ -141,6 +201,7 @@ class TestParseJsonOutput:
 # ══════════════════════════════════════════════
 # CLASSE 2 : Test _parse_errors() (fallback texte)
 # ══════════════════════════════════════════════
+
 
 class TestParseErrors:
     """Teste la methode _parse_errors() avec des chaines connues."""
@@ -217,19 +278,20 @@ class TestParseErrors:
         assert len(errors) == 1
         assert errors[0]["type"] == "manual_review_required"
 
-    @pytest.mark.parametrize("fail_line,expected_description", [
-        (
-            "[VERIFICATION] Revenue FY23: FAIL - Ecart de 100",
-            "[VERIFICATION] Revenue FY23: FAIL - Ecart de 100",
-        ),
-        (
-            "  FAIL: Marge brute incorrecte  ",
-            "FAIL: Marge brute incorrecte",
-        ),
-    ])
-    def test_error_description_content(
-        self, auditor_instance, fail_line, expected_description
-    ):
+    @pytest.mark.parametrize(
+        "fail_line,expected_description",
+        [
+            (
+                "[VERIFICATION] Revenue FY23: FAIL - Ecart de 100",
+                "[VERIFICATION] Revenue FY23: FAIL - Ecart de 100",
+            ),
+            (
+                "  FAIL: Marge brute incorrecte  ",
+                "FAIL: Marge brute incorrecte",
+            ),
+        ],
+    )
+    def test_error_description_content(self, auditor_instance, fail_line, expected_description):
         """La description de l'erreur doit etre la ligne strippee."""
         errors = auditor_instance._parse_errors(fail_line)
         assert len(errors) == 1
@@ -237,10 +299,18 @@ class TestParseErrors:
 
     def test_json_path_used_when_marker_present(self, auditor_instance):
         """_parse_errors utilise le chemin JSON quand __AUDIT_JSON__ est present."""
-        output = _make_json_output(verifications=[
-            {"ligne": "Revenue", "calcul": "x", "attendu": 100,
-             "affiche": 200, "statut": "FAIL", "ecart": "Ecart de 100"},
-        ])
+        output = _make_json_output(
+            verifications=[
+                {
+                    "ligne": "Revenue",
+                    "calcul": "x",
+                    "attendu": 100,
+                    "affiche": 200,
+                    "statut": "FAIL",
+                    "ecart": "Ecart de 100",
+                },
+            ]
+        )
         errors = auditor_instance._parse_errors(output)
         assert len(errors) == 1
         assert errors[0]["type"] == "calculation_error"
@@ -258,6 +328,7 @@ class TestParseErrors:
 # ══════════════════════════════════════════════
 # CLASSE 2 : Test _generate_summary()
 # ══════════════════════════════════════════════
+
 
 class TestGenerateSummary:
     """Teste la methode _generate_summary()."""
@@ -294,7 +365,9 @@ class TestGenerateSummary:
 
     def test_manual_review_only_in_summary(self, auditor_instance):
         """Avec seulement des revues manuelles, le summary doit le signaler sans 'Aucune erreur'."""
-        errors = [{"type": "manual_review_required", "description": "[INFO] n.a.", "severity": "info"}]
+        errors = [
+            {"type": "manual_review_required", "description": "[INFO] n.a.", "severity": "info"}
+        ]
         summary = auditor_instance._generate_summary("some text", errors)
         assert "vérifier manuellement" in summary
         assert "Aucune erreur" not in summary
@@ -303,6 +376,7 @@ class TestGenerateSummary:
 # ══════════════════════════════════════════════
 # CLASSE 3 : Test audit_table() avec Gemini mocke
 # ══════════════════════════════════════════════
+
 
 class TestAuditTable:
     """Tests d'integration du pipeline complet avec API Gemini mockee."""
@@ -388,9 +462,7 @@ class TestAuditTable:
         call_kwargs = mock_client.models.generate_content.call_args
         assert call_kwargs.kwargs["model"] == "gemini-2.5-pro"
 
-    def test_table_data_in_prompt(
-        self, mock_auditor, pl_correct_md, mock_gemini_response_correct
-    ):
+    def test_table_data_in_prompt(self, mock_auditor, pl_correct_md, mock_gemini_response_correct):
         """Verifie que les donnees parsees du tableau sont incluses dans le prompt."""
         auditor, mock_client = mock_auditor
         mock_client.models.generate_content.return_value = mock_gemini_response_correct
@@ -404,9 +476,7 @@ class TestAuditTable:
         assert "EBITDA" in prompt
         assert "FY22" in prompt
 
-    def test_default_table_id(
-        self, mock_auditor, pl_correct_md, mock_gemini_response_correct
-    ):
+    def test_default_table_id(self, mock_auditor, pl_correct_md, mock_gemini_response_correct):
         """Sans table_id specifie, la valeur par defaut est 'table_1'."""
         auditor, mock_client = mock_auditor
         mock_client.models.generate_content.return_value = mock_gemini_response_correct
@@ -415,22 +485,23 @@ class TestAuditTable:
 
         assert result.table_id == "table_1"
 
-    @pytest.mark.parametrize("fixture_name,expected_has_errors", [
-        ("pl_correct", False),
-        ("pl_sum_error", True),
-        ("pl_percentage_error", True),
-        ("pl_multiple_errors", True),
-    ])
-    def test_parametrized_error_detection(
-        self, mock_auditor, fixture_name, expected_has_errors
-    ):
+    @pytest.mark.parametrize(
+        "fixture_name,expected_has_errors",
+        [
+            ("pl_correct", False),
+            ("pl_sum_error", True),
+            ("pl_percentage_error", True),
+            ("pl_multiple_errors", True),
+        ],
+    )
+    def test_parametrized_error_detection(self, mock_auditor, fixture_name, expected_has_errors):
         """Test parametrise couvrant les 4 fixtures."""
         auditor, mock_client = mock_auditor
         mock_client.models.generate_content.return_value = MOCK_RESPONSES[fixture_name]
 
-        md_content = (
-            Path(__file__).parent / "fixtures" / f"{fixture_name}.md"
-        ).read_text(encoding="utf-8")
+        md_content = (Path(__file__).parent / "fixtures" / f"{fixture_name}.md").read_text(
+            encoding="utf-8"
+        )
 
         result = auditor.audit_table(md_content, table_id=fixture_name)
 
@@ -445,6 +516,7 @@ class TestAuditTable:
 # ══════════════════════════════════════════════
 # CLASSE 4 : Cas limites
 # ══════════════════════════════════════════════
+
 
 class TestEdgeCases:
     """Cas limites et gestion d'erreurs."""
@@ -470,5 +542,6 @@ class TestEdgeCases:
         """MathsAuditor doit lever ValueError si pas de cle API."""
         with patch.dict(os.environ, {}, clear=True):
             from src.agents.maths_auditor import MathsAuditor
+
             with pytest.raises(ValueError, match="GEMINI_API_KEY"):
                 MathsAuditor()

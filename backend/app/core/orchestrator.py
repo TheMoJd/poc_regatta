@@ -15,11 +15,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.core.utils import extract_table_markdown
-from app.core.extractors.mistral_client import MistralOCRClient
+from app.core.agents.cross_checker import CrossSlideAuditor, CrossSlideAuditResult
 from app.core.agents.maths_auditor import MathsAuditor, MathsAuditResult
 from app.core.agents.semantic_auditor import SemanticAuditor, SemanticAuditResult
-from app.core.agents.cross_checker import CrossSlideAuditor, CrossSlideAuditResult
+from app.core.extractors.mistral_client import MistralOCRClient
+from app.core.utils import extract_table_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -28,14 +28,16 @@ logger = logging.getLogger(__name__)
 # Dataclasses de sortie (conformes SPECIFICATIONS.md §5.1)
 # ──────────────────────────────────────────────
 
+
 @dataclass
 class Anomaly:
     """Une anomalie détectée par un agent d'audit."""
+
     id: str
-    category: str       # "MATH", "SEMANTIC", "CROSS_REF"
-    severity: str       # "CRITICAL", "HIGH", "LOW_CONFIDENCE"
+    category: str  # "MATH", "SEMANTIC", "CROSS_REF"
+    severity: str  # "CRITICAL", "HIGH", "LOW_CONFIDENCE"
     description: str
-    context: str        # ex: "page1_table1"
+    context: str  # ex: "page1_table1"
     page_number: int = 0
     search_terms: List[str] = field(default_factory=list)
 
@@ -54,8 +56,9 @@ class Anomaly:
 @dataclass
 class PageAuditResult:
     """Résultat d'audit pour une page du document."""
+
     page_number: int
-    status: str                         # "CLEAN" | "FLAGGED" | "UNREADABLE"
+    status: str  # "CLEAN" | "FLAGGED" | "UNREADABLE"
     anomalies: List[Anomaly] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -69,6 +72,7 @@ class PageAuditResult:
 @dataclass
 class AuditReport:
     """Rapport d'audit complet du document."""
+
     document_id: str
     audit_date: str
     pages: List[PageAuditResult] = field(default_factory=list)
@@ -88,6 +92,7 @@ class AuditReport:
 # ──────────────────────────────────────────────
 # Orchestrateur
 # ──────────────────────────────────────────────
+
 
 class AuditOrchestrator:
     """
@@ -134,9 +139,7 @@ class AuditOrchestrator:
         Returns:
             AuditReport avec les résultats de l'audit
         """
-        extraction = self.ocr_client.extract_from_file(
-            pdf_path, preprocess=self.preprocess_ocr
-        )
+        extraction = self.ocr_client.extract_from_file(pdf_path, preprocess=self.preprocess_ocr)
         doc_id = Path(pdf_path).stem
         return self._run_pipeline(extraction, doc_id)
 
@@ -226,9 +229,7 @@ class AuditOrchestrator:
                     if not table_md:
                         logger.warning("Table %s vide, skip", table_id)
                         continue
-                    future = executor.submit(
-                        self._audit_single_table, table_md, table_id
-                    )
+                    future = executor.submit(self._audit_single_table, table_md, table_id)
                     page_tasks[page_num]["maths"].append(future)
 
                 # Sémantique : un appel par page
@@ -241,12 +242,9 @@ class AuditOrchestrator:
 
             # Cross-slide : un seul appel sur tout le document, en parallèle
             full_document_md = "\n\n---\n\n".join(
-                f"## Page {p['page_number']}\n\n{self._build_full_page_md(p)}"
-                for p in pages
+                f"## Page {p['page_number']}\n\n{self._build_full_page_md(p)}" for p in pages
             )
-            cross_slide_future = executor.submit(
-                self._audit_cross_slide, full_document_md, doc_id
-            )
+            cross_slide_future = executor.submit(self._audit_cross_slide, full_document_md, doc_id)
 
             # ── Collecter les résultats page par page ─────────
             page_results = []
@@ -267,9 +265,9 @@ class AuditOrchestrator:
 
                 real_anomalies = [a for a in anomalies if a.severity != "SYSTEM_ERROR"]
                 status = "FLAGGED" if real_anomalies else "CLEAN"
-                page_results.append(PageAuditResult(
-                    page_number=page_num, status=status, anomalies=anomalies
-                ))
+                page_results.append(
+                    PageAuditResult(page_number=page_num, status=status, anomalies=anomalies)
+                )
 
                 completed += 1
                 if page_callback:
@@ -293,34 +291,34 @@ class AuditOrchestrator:
             return self._convert_maths_errors(result)
         except Exception as e:
             logger.error("Erreur audit table %s: %s", table_id, e)
-            return [Anomaly(
-                id=self._next_error_id(),
-                category="SYSTEM",
-                severity="SYSTEM_ERROR",
-                description=f"Audit maths indisponible (surcharge API). Les vérifications de calcul n'ont pas pu être effectuées pour ce tableau.",
-                context=table_id,
-            )]
+            return [
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="SYSTEM",
+                    severity="SYSTEM_ERROR",
+                    description="Audit maths indisponible (surcharge API). Les vérifications de calcul n'ont pas pu être effectuées pour ce tableau.",
+                    context=table_id,
+                )
+            ]
 
-    def _audit_single_page_semantic(
-        self, full_page_md: str, page_num: int
-    ) -> List[Anomaly]:
+    def _audit_single_page_semantic(self, full_page_md: str, page_num: int) -> List[Anomaly]:
         """Audite une page (sémantique). Appelée dans un thread du pool."""
         try:
             t0 = time.perf_counter()
-            sem_result = self.semantic_auditor.audit_page(
-                full_page_md, page_id=f"page{page_num}"
-            )
+            sem_result = self.semantic_auditor.audit_page(full_page_md, page_id=f"page{page_num}")
             logger.info("⏱ Semantic [page%s] terminé en %.1fs", page_num, time.perf_counter() - t0)
             return self._convert_semantic_findings(sem_result)
         except Exception as e:
             logger.error("Erreur audit sémantique page %s: %s", page_num, e)
-            return [Anomaly(
-                id=self._next_error_id(),
-                category="SYSTEM",
-                severity="SYSTEM_ERROR",
-                description=f"Audit sémantique indisponible (surcharge API). Les vérifications sémantiques n'ont pas pu être effectuées pour cette page.",
-                context=f"page{page_num}",
-            )]
+            return [
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="SYSTEM",
+                    severity="SYSTEM_ERROR",
+                    description="Audit sémantique indisponible (surcharge API). Les vérifications sémantiques n'ont pas pu être effectuées pour cette page.",
+                    context=f"page{page_num}",
+                )
+            ]
 
     def _audit_cross_slide(self, full_md: str, doc_id: str) -> List[Anomaly]:
         """Audite la cohérence inter-pages. Appelée dans un thread du pool."""
@@ -331,13 +329,15 @@ class AuditOrchestrator:
             return self._convert_cross_slide_findings(result)
         except Exception as e:
             logger.error("Erreur audit cross-slide %s: %s", doc_id, e)
-            return [Anomaly(
-                id=self._next_error_id(),
-                category="SYSTEM",
-                severity="SYSTEM_ERROR",
-                description=f"Audit cross-slide indisponible (surcharge API). Les vérifications inter-pages n'ont pas pu être effectuées.",
-                context=doc_id,
-            )]
+            return [
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="SYSTEM",
+                    severity="SYSTEM_ERROR",
+                    description="Audit cross-slide indisponible (surcharge API). Les vérifications inter-pages n'ont pas pu être effectuées.",
+                    context=doc_id,
+                )
+            ]
 
     def _convert_cross_slide_findings(self, result: CrossSlideAuditResult) -> List[Anomaly]:
         """Convertit les findings du CrossSlideAuditor vers le format Anomaly."""
@@ -348,15 +348,17 @@ class AuditOrchestrator:
             desc = finding.get("description", "Incohérence inter-pages")
             details = finding.get("details", "")
             full_desc = f"{desc} — {details}" if details else desc
-            anomalies.append(Anomaly(
-                id=self._next_error_id(),
-                category="CROSS_REF",
-                severity="CRITICAL",
-                description=full_desc,
-                context=context,
-                page_number=pages[0] if pages else 0,
-                search_terms=self._extract_cross_slide_terms(finding),
-            ))
+            anomalies.append(
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="CROSS_REF",
+                    severity="CRITICAL",
+                    description=full_desc,
+                    context=context,
+                    page_number=pages[0] if pages else 0,
+                    search_terms=self._extract_cross_slide_terms(finding),
+                )
+            )
         return anomalies
 
     @staticmethod
@@ -379,7 +381,12 @@ class AuditOrchestrator:
         page_num = self._page_num_from_context(result.table_id)
         anomalies = []
         for error in result.errors_found:
-            severity_map = {"high": "CRITICAL", "medium": "LOW_CONFIDENCE", "low": "LOW_CONFIDENCE", "info": "LOW_CONFIDENCE"}
+            severity_map = {
+                "high": "CRITICAL",
+                "medium": "LOW_CONFIDENCE",
+                "low": "LOW_CONFIDENCE",
+                "info": "LOW_CONFIDENCE",
+            }
             search_terms = []
             ligne = error.get("ligne", "")
             affiche = error.get("affiche")
@@ -389,18 +396,24 @@ class AuditOrchestrator:
             # Priorité 2 : valeur affichée (fallback si le nom de ligne n'est pas trouvé)
             if affiche is not None:
                 search_terms.append(self._format_search_value(affiche))
-            anomalies.append(Anomaly(
-                id=self._next_error_id(),
-                category="MATH",
-                severity=severity_map.get(error.get("severity", "high"), "CRITICAL"),
-                description=error.get("description", "Erreur de calcul"),
-                context=result.table_id,
-                page_number=page_num,
-                search_terms=search_terms,
-            ))
+            anomalies.append(
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="MATH",
+                    severity=severity_map.get(error.get("severity", "high"), "CRITICAL"),
+                    description=error.get("description", "Erreur de calcul"),
+                    context=result.table_id,
+                    page_number=page_num,
+                    search_terms=search_terms,
+                )
+            )
 
         # Compresser les anomalies n.a. du même tableau en une seule
-        na = [a for a in anomalies if "n.a." in a.description.lower() and a.severity == "LOW_CONFIDENCE"]
+        na = [
+            a
+            for a in anomalies
+            if "n.a." in a.description.lower() and a.severity == "LOW_CONFIDENCE"
+        ]
         if len(na) > 1:
             others = [a for a in anomalies if a not in na]
             merged = Anomaly(
@@ -432,15 +445,17 @@ class AuditOrchestrator:
         page_num = self._page_num_from_context(result.page_id)
         anomalies = []
         for finding in result.findings:
-            anomalies.append(Anomaly(
-                id=self._next_error_id(),
-                category="SEMANTIC",
-                severity=severity_map.get(finding.get("severity", "medium"), "HIGH"),
-                description=finding.get("description", "Anomalie sémantique"),
-                context=result.page_id,
-                page_number=page_num,
-                search_terms=finding.get("search_terms", []),
-            ))
+            anomalies.append(
+                Anomaly(
+                    id=self._next_error_id(),
+                    category="SEMANTIC",
+                    severity=severity_map.get(finding.get("severity", "medium"), "HIGH"),
+                    description=finding.get("description", "Anomalie sémantique"),
+                    context=result.page_id,
+                    page_number=page_num,
+                    search_terms=finding.get("search_terms", []),
+                )
+            )
         return anomalies
 
     # ── Helpers localisation PDF ────────────────────
@@ -448,7 +463,7 @@ class AuditOrchestrator:
     @staticmethod
     def _page_num_from_context(context: str) -> int:
         """Extrait le numéro de page depuis un context comme 'page1_table1'."""
-        m = re.search(r'page(\d+)', context)
+        m = re.search(r"page(\d+)", context)
         return int(m.group(1)) if m else 0
 
     @staticmethod
@@ -463,8 +478,7 @@ class AuditOrchestrator:
         """Extrait les noms de KPI depuis un finding cross-slide pour le surlignage."""
         desc = finding.get("description", "")
         kpis = re.findall(
-            r'\b(?:EBITDA|EBIT|CA|Revenue|Marge|Résultat|Total|COGS|D&A)\b',
-            desc, re.IGNORECASE
+            r"\b(?:EBITDA|EBIT|CA|Revenue|Marge|Résultat|Total|COGS|D&A)\b", desc, re.IGNORECASE
         )
         return list(dict.fromkeys(kpis))[:3]
 
@@ -521,13 +535,15 @@ class AuditOrchestrator:
                 PageAuditResult(
                     page_number=0,
                     status="UNREADABLE",
-                    anomalies=[Anomaly(
-                        id=self._next_error_id(),
-                        category="SYSTEM",
-                        severity="CRITICAL",
-                        description=f"Extraction OCR échouée: {error_msg}",
-                        context="document",
-                    )],
+                    anomalies=[
+                        Anomaly(
+                            id=self._next_error_id(),
+                            category="SYSTEM",
+                            severity="CRITICAL",
+                            description=f"Extraction OCR échouée: {error_msg}",
+                            context="document",
+                        )
+                    ],
                 )
             ],
             summary={

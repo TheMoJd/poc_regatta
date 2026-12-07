@@ -50,6 +50,7 @@ def pl_multiple_errors_md():
 # Section 2 : Factory de mock pour les reponses Gemini
 # ──────────────────────────────────────────────
 
+
 def build_gemini_response(
     text_content: str,
     executable_code: str,
@@ -100,9 +101,7 @@ def build_gemini_response(
     mock_response = MagicMock()
     mock_response.candidates = [MagicMock()]
     mock_response.candidates[0].content = MagicMock()
-    mock_response.candidates[0].content.parts = [
-        text_part, code_part, result_part
-    ]
+    mock_response.candidates[0].content.parts = [text_part, code_part, result_part]
     mock_response.text = text_content
 
     return mock_response
@@ -175,13 +174,9 @@ MOCK_RESPONSES = {
     ),
     "pl_multiple_errors": build_gemini_response(
         text_content=(
-            "J'ai verifie tous les calculs du tableau Projet Delta.\n"
-            "Plusieurs erreurs detectees."
+            "J'ai verifie tous les calculs du tableau Projet Delta.\nPlusieurs erreurs detectees."
         ),
-        executable_code=(
-            "# Verification P&L Projet Delta\n"
-            "# ... code de verification complet\n"
-        ),
+        executable_code=("# Verification P&L Projet Delta\n# ... code de verification complet\n"),
         execution_output=(
             "[VERIFICATION] Revenue FY22: 1500 vs 1500 -> PASS\n"
             "[VERIFICATION] Revenue FY23: 2000 vs 2100 -> FAIL - Ecart de 100\n"
@@ -216,6 +211,7 @@ def mock_gemini_response_multiple():
 # Section 4 : MathsAuditor avec client Gemini mocke
 # ──────────────────────────────────────────────
 
+
 @pytest.fixture
 def mock_auditor():
     """
@@ -231,6 +227,7 @@ def mock_auditor():
             MockClientClass.return_value = mock_client_instance
 
             from src.agents.maths_auditor import MathsAuditor
+
             auditor = MathsAuditor(api_key="test-fake-key")
 
             yield auditor, mock_client_instance
@@ -243,6 +240,7 @@ def mock_auditor():
 # ──────────────────────────────────────────────
 # Section 5 : Fixtures pages pour SemanticAuditor
 # ──────────────────────────────────────────────
+
 
 @pytest.fixture
 def page_coherent_md():
@@ -257,6 +255,7 @@ def page_semantic_errors_md():
 # ──────────────────────────────────────────────
 # Section 6 : Factory de mock pour reponses Gemini texte (sans code execution)
 # ──────────────────────────────────────────────
+
 
 def build_gemini_text_response(text_content: str) -> MagicMock:
     """
@@ -286,71 +285,79 @@ def build_gemini_text_response(text_content: str) -> MagicMock:
 import json as _json
 
 SEMANTIC_MOCK_RESPONSES = {
-    "page_coherent": build_gemini_text_response(_json.dumps({
-        "coherence": [
+    "page_coherent": build_gemini_text_response(
+        _json.dumps(
             {
-                "texte": "L'EBITDA combiné du Groupe s'élève à 136k€ en FY21",
-                "valeur_texte": "136k€",
-                "tableau_valeur": "136",
-                "tableau_ligne": "EBITDA",
-                "tableau_colonne": "FY21",
-                "statut": "PASS",
-            },
+                "coherence": [
+                    {
+                        "texte": "L'EBITDA combiné du Groupe s'élève à 136k€ en FY21",
+                        "valeur_texte": "136k€",
+                        "tableau_valeur": "136",
+                        "tableau_ligne": "EBITDA",
+                        "tableau_colonne": "FY21",
+                        "statut": "PASS",
+                    },
+                    {
+                        "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
+                        "valeur_texte": "2,896k€",
+                        "tableau_valeur": "2,896",
+                        "tableau_ligne": "CA",
+                        "tableau_colonne": "FY21",
+                        "statut": "PASS",
+                    },
+                    {
+                        "texte": "La marge brute s'établit à 2,712k€ en FY21",
+                        "valeur_texte": "2,712k€",
+                        "tableau_valeur": "2,712",
+                        "tableau_ligne": "Marge brute",
+                        "tableau_colonne": "FY21",
+                        "statut": "PASS",
+                    },
+                ],
+                "orthographe": [],
+            }
+        )
+    ),
+    "page_semantic_errors": build_gemini_text_response(
+        _json.dumps(
             {
-                "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
-                "valeur_texte": "2,896k€",
-                "tableau_valeur": "2,896",
-                "tableau_ligne": "CA",
-                "tableau_colonne": "FY21",
-                "statut": "PASS",
-            },
-            {
-                "texte": "La marge brute s'établit à 2,712k€ en FY21",
-                "valeur_texte": "2,712k€",
-                "tableau_valeur": "2,712",
-                "tableau_ligne": "Marge brute",
-                "tableau_colonne": "FY21",
-                "statut": "PASS",
-            },
-        ],
-        "orthographe": [],
-    })),
-    "page_semantic_errors": build_gemini_text_response(_json.dumps({
-        "coherence": [
-            {
-                "texte": "L'EBITDA combiné du Groupe s'élève à 150k€ en FY21",
-                "valeur_texte": "150k€",
-                "tableau_valeur": "136",
-                "tableau_ligne": "EBITDA",
-                "tableau_colonne": "FY21",
-                "statut": "FAIL",
-            },
-            {
-                "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
-                "valeur_texte": "2,896k€",
-                "tableau_valeur": "2,896",
-                "tableau_ligne": "CA",
-                "tableau_colonne": "FY21",
-                "statut": "PASS",
-            },
-            {
-                "texte": "Les coûts de marketing s'élèvent à 275k€",
-                "valeur_texte": "275k€",
-                "tableau_valeur": None,
-                "tableau_ligne": None,
-                "tableau_colonne": None,
-                "statut": "INFO",
-                "raison": "sous-détail absent du tableau",
-            },
-        ],
-        "orthographe": [
-            {
-                "extrait": "les vertures de nouveaux établissements",
-                "correction": "les ouvertures de nouveaux établissements",
-                "type": "faute",
-            },
-        ],
-    })),
+                "coherence": [
+                    {
+                        "texte": "L'EBITDA combiné du Groupe s'élève à 150k€ en FY21",
+                        "valeur_texte": "150k€",
+                        "tableau_valeur": "136",
+                        "tableau_ligne": "EBITDA",
+                        "tableau_colonne": "FY21",
+                        "statut": "FAIL",
+                    },
+                    {
+                        "texte": "Le chiffre d'affaires atteint 2,896k€ en FY21",
+                        "valeur_texte": "2,896k€",
+                        "tableau_valeur": "2,896",
+                        "tableau_ligne": "CA",
+                        "tableau_colonne": "FY21",
+                        "statut": "PASS",
+                    },
+                    {
+                        "texte": "Les coûts de marketing s'élèvent à 275k€",
+                        "valeur_texte": "275k€",
+                        "tableau_valeur": None,
+                        "tableau_ligne": None,
+                        "tableau_colonne": None,
+                        "statut": "INFO",
+                        "raison": "sous-détail absent du tableau",
+                    },
+                ],
+                "orthographe": [
+                    {
+                        "extrait": "les vertures de nouveaux établissements",
+                        "correction": "les ouvertures de nouveaux établissements",
+                        "type": "faute",
+                    },
+                ],
+            }
+        )
+    ),
 }
 
 
@@ -368,6 +375,7 @@ def mock_semantic_response_errors():
 # Section 8 : SemanticAuditor avec client Gemini mocke
 # ──────────────────────────────────────────────
 
+
 @pytest.fixture
 def mock_semantic_auditor():
     """
@@ -383,6 +391,7 @@ def mock_semantic_auditor():
             MockClientClass.return_value = mock_client_instance
 
             from src.agents.semantic_auditor import SemanticAuditor
+
             auditor = SemanticAuditor(api_key="test-fake-key")
 
             yield auditor, mock_client_instance

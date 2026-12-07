@@ -5,12 +5,12 @@ This module provides a high-level interface to the Mistral OCR API
 for extracting structured content (text + tables) from financial PDF documents.
 """
 
+import json
 import os
 from pathlib import Path
-from typing import Dict, Any, Optional, List
+from typing import Any, Dict, Optional
 
 from mistralai import Mistral
-import json
 
 
 class MistralOCRClient:
@@ -49,7 +49,7 @@ class MistralOCRClient:
         extract_header: bool = False,
         extract_footer: bool = False,
         include_images: bool = True,
-        preprocess: bool = True
+        preprocess: bool = True,
     ) -> Dict[str, Any]:
         """
         Extract content from a local PDF file.
@@ -85,7 +85,7 @@ class MistralOCRClient:
                 table_format=table_format,
                 extract_header=extract_header,
                 extract_footer=extract_footer,
-                include_images=include_images
+                include_images=include_images,
             )
 
     def extract_from_bytes(
@@ -96,7 +96,7 @@ class MistralOCRClient:
         extract_header: bool = False,
         extract_footer: bool = False,
         include_images: bool = True,
-        preprocess: bool = True
+        preprocess: bool = True,
     ) -> Dict[str, Any]:
         """
         Extract content from PDF bytes (for uploaded files).
@@ -120,7 +120,7 @@ class MistralOCRClient:
             table_format=table_format,
             extract_header=extract_header,
             extract_footer=extract_footer,
-            include_images=include_images
+            include_images=include_images,
         )
 
     def extract_from_url(
@@ -129,7 +129,7 @@ class MistralOCRClient:
         table_format: str = "markdown",
         extract_header: bool = False,
         extract_footer: bool = False,
-        include_images: bool = True
+        include_images: bool = True,
     ) -> Dict[str, Any]:
         """
         Extract content from a PDF URL.
@@ -149,7 +149,7 @@ class MistralOCRClient:
             table_format=table_format,
             extract_header=extract_header,
             extract_footer=extract_footer,
-            include_images=include_images
+            include_images=include_images,
         )
 
     def _upload_and_process(
@@ -159,7 +159,7 @@ class MistralOCRClient:
         table_format: Optional[str],
         extract_header: bool,
         extract_footer: bool,
-        include_images: bool
+        include_images: bool,
     ) -> Dict[str, Any]:
         """
         Upload a file (path or bytes) to Mistral then run OCR.
@@ -177,15 +177,14 @@ class MistralOCRClient:
         """
         try:
             uploaded_file = self.client.files.upload(
-                file={"file_name": file_name, "content": content},
-                purpose="ocr"
+                file={"file_name": file_name, "content": content}, purpose="ocr"
             )
             return self._run_ocr(
                 document={"type": "file", "file_id": uploaded_file.id},
                 table_format=table_format,
                 extract_header=extract_header,
                 extract_footer=extract_footer,
-                include_images=include_images
+                include_images=include_images,
             )
         except Exception as e:
             return self._error_result(e)
@@ -196,7 +195,7 @@ class MistralOCRClient:
         table_format: Optional[str],
         extract_header: bool,
         extract_footer: bool,
-        include_images: bool
+        include_images: bool,
     ) -> Dict[str, Any]:
         """
         Call Mistral OCR API with a prepared document payload.
@@ -218,7 +217,7 @@ class MistralOCRClient:
                 table_format=table_format,
                 extract_header=extract_header,
                 extract_footer=extract_footer,
-                include_image_base64=include_images
+                include_image_base64=include_images,
             )
             return self._parse_response(ocr_response)
         except Exception as e:
@@ -227,13 +226,7 @@ class MistralOCRClient:
     @staticmethod
     def _error_result(e: Exception) -> Dict[str, Any]:
         """Return a standardized error dict."""
-        return {
-            "status": "error",
-            "error": str(e),
-            "pages": [],
-            "tables": [],
-            "metadata": {}
-        }
+        return {"status": "error", "error": str(e), "pages": [], "tables": [], "metadata": {}}
 
     def _parse_response(self, ocr_response: Any) -> Dict[str, Any]:
         """
@@ -250,10 +243,7 @@ class MistralOCRClient:
             "pages": [],
             "tables": [],
             "images": [],
-            "metadata": {
-                "total_pages": 0,
-                "model": self.model
-            }
+            "metadata": {"total_pages": 0, "model": self.model},
         }
 
         # Extract pages content
@@ -266,7 +256,7 @@ class MistralOCRClient:
                     "content": "",
                     "header": None,
                     "footer": None,
-                    "tables": []
+                    "tables": [],
                 }
 
                 # Extract main content (markdown field contains the text + table placeholders)
@@ -286,7 +276,7 @@ class MistralOCRClient:
                     for table_idx, table in enumerate(page.tables, start=1):
                         table_data = {
                             "table_id": f"page{page_idx}_table{table_idx}",
-                            "content": table if isinstance(table, str) else str(table)
+                            "content": table if isinstance(table, str) else str(table),
                         }
                         page_data["tables"].append(table_data)
                         result["tables"].append(table_data)
@@ -300,12 +290,14 @@ class MistralOCRClient:
                             "page": page_idx,
                         }
                         # Extract fields from OCRImageObject
-                        if hasattr(img, 'url'):
+                        if hasattr(img, "url"):
                             img_dict["url"] = img.url
-                        if hasattr(img, 'base64'):
+                        if hasattr(img, "base64"):
                             img_dict["base64"] = img.base64
-                        if hasattr(img, 'bbox'):
-                            img_dict["bbox"] = img.bbox if isinstance(img.bbox, (dict, list)) else str(img.bbox)
+                        if hasattr(img, "bbox"):
+                            img_dict["bbox"] = (
+                                img.bbox if isinstance(img.bbox, (dict, list)) else str(img.bbox)
+                            )
 
                         result["images"].append(img_dict)
 
@@ -314,10 +306,7 @@ class MistralOCRClient:
         return result
 
     def save_to_file(
-        self,
-        extraction_result: Dict[str, Any],
-        output_path: str,
-        output_format: str = "json"
+        self, extraction_result: Dict[str, Any], output_path: str, output_format: str = "json"
     ) -> None:
         """
         Save extraction results to a file.

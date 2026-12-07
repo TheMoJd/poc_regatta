@@ -125,9 +125,7 @@ if run:
                 color = "blue"
                 label = "À VÉRIFIER"
 
-            st.markdown(
-                f"**:{color}[{label}]** — {err.get('description', '')}"
-            )
+            st.markdown(f"**:{color}[{label}]** — {err.get('description', '')}")
 
     # ── Code généré ───────────────────────────────
 

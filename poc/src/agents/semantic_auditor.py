@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 from google import genai
 from google.genai.types import GenerateContentConfig, HttpOptions
 
-from src.core.utils import retry_with_backoff, GEMINI_API_TIMEOUT
+from src.core.utils import GEMINI_API_TIMEOUT, retry_with_backoff
 from src.prompts.semantic_auditor_prompt import (
     SEMANTIC_AUDITOR_SYSTEM_PROMPT,
     SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE,
@@ -24,8 +24,9 @@ from src.prompts.semantic_auditor_prompt import (
 @dataclass
 class SemanticAuditResult:
     """Résultat de l'audit sémantique d'une page."""
+
     page_id: str
-    findings: list[dict]    # {type, description, severity} — format unifié
+    findings: list[dict]  # {type, description, severity} — format unifié
     summary: str
     raw_response: str
 
@@ -62,9 +63,7 @@ class SemanticAuditor:
         Returns:
             SemanticAuditResult avec les findings et le résumé
         """
-        user_prompt = SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE.format(
-            page_markdown=page_markdown
-        )
+        user_prompt = SEMANTIC_AUDITOR_USER_PROMPT_TEMPLATE.format(page_markdown=page_markdown)
 
         def _call_gemini():
             response = self.client.models.generate_content(
@@ -108,11 +107,13 @@ class SemanticAuditor:
         try:
             data = json.loads(raw_json)
         except (json.JSONDecodeError, TypeError):
-            return [{
-                "type": "parse_error",
-                "description": "Réponse Gemini non parsable en JSON",
-                "severity": "high",
-            }]
+            return [
+                {
+                    "type": "parse_error",
+                    "description": "Réponse Gemini non parsable en JSON",
+                    "severity": "high",
+                }
+            ]
 
         findings = []
 
@@ -122,44 +123,50 @@ class SemanticAuditor:
             if statut == "FAIL":
                 desc = (
                     f"Incohérence texte↔tableau : "
-                    f"texte cite \"{item.get('valeur_texte', '?')}\", "
-                    f"tableau montre \"{item.get('tableau_valeur', '?')}\" "
+                    f'texte cite "{item.get("valeur_texte", "?")}", '
+                    f'tableau montre "{item.get("tableau_valeur", "?")}" '
                     f"(ligne: {item.get('tableau_ligne', '?')}, "
                     f"colonne: {item.get('tableau_colonne', '?')})"
                 )
-                findings.append({
-                    "type": "coherence_error",
-                    "description": desc,
-                    "severity": "high",
-                    "search_terms": [item.get("valeur_texte", "")],
-                })
+                findings.append(
+                    {
+                        "type": "coherence_error",
+                        "description": desc,
+                        "severity": "high",
+                        "search_terms": [item.get("valeur_texte", "")],
+                    }
+                )
             elif statut == "INFO":
                 desc = (
                     f"Chiffre non vérifiable : "
-                    f"\"{item.get('valeur_texte', '?')}\" — "
+                    f'"{item.get("valeur_texte", "?")}" — '
                     f"{item.get('raison', 'absent du tableau')}"
                 )
-                findings.append({
-                    "type": "coherence_unverifiable",
-                    "description": desc,
-                    "severity": "info",
-                    "search_terms": [item.get("valeur_texte", "")],
-                })
+                findings.append(
+                    {
+                        "type": "coherence_unverifiable",
+                        "description": desc,
+                        "severity": "info",
+                        "search_terms": [item.get("valeur_texte", "")],
+                    }
+                )
             # PASS → pas d'anomalie
 
         # Orthographe
         for item in data.get("orthographe", []):
             desc = (
                 f"Faute d'orthographe : "
-                f"\"{item.get('extrait', '?')}\" → "
-                f"\"{item.get('correction', '?')}\""
+                f'"{item.get("extrait", "?")}" → '
+                f'"{item.get("correction", "?")}"'
             )
-            findings.append({
-                "type": "spelling_error",
-                "description": desc,
-                "severity": "high",
-                "search_terms": [item.get("extrait", "")],
-            })
+            findings.append(
+                {
+                    "type": "spelling_error",
+                    "description": desc,
+                    "severity": "high",
+                    "search_terms": [item.get("extrait", "")],
+                }
+            )
 
         return findings
 

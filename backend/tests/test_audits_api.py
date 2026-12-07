@@ -5,16 +5,12 @@ Couvre : progress, report, pdf, get, list.
 """
 
 import uuid
-from unittest.mock import patch, MagicMock
-
-import pytest
+from unittest.mock import MagicMock, patch
 
 
 class TestGetAuditProgress:
     def test_progress_success(self, client, auth_headers, audit):
-        resp = client.get(
-            f"/api/audits/{audit.id}/progress", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{audit.id}/progress", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(audit.id)
@@ -23,9 +19,7 @@ class TestGetAuditProgress:
 
     def test_progress_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/audits/{fake_id}/progress", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{fake_id}/progress", headers=auth_headers)
         assert resp.status_code == 404
 
     def test_progress_no_auth(self, client, audit):
@@ -35,9 +29,7 @@ class TestGetAuditProgress:
 
 class TestGetAuditReport:
     def test_report_completed_audit(self, client, auth_headers, completed_audit):
-        resp = client.get(
-            f"/api/audits/{completed_audit.id}/report", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{completed_audit.id}/report", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "COMPLETED"
@@ -46,16 +38,12 @@ class TestGetAuditReport:
 
     def test_report_pending_audit_returns_409(self, client, auth_headers, audit):
         """On ne peut pas récupérer le rapport d'un audit non terminé."""
-        resp = client.get(
-            f"/api/audits/{audit.id}/report", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{audit.id}/report", headers=auth_headers)
         assert resp.status_code == 409
 
     def test_report_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/audits/{fake_id}/report", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{fake_id}/report", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -66,33 +54,25 @@ class TestGetAuditPdf:
         mock_storage.presigned_url.return_value = "https://s3.local/annotated.pdf"
         mock_storage_cls.return_value = mock_storage
 
-        resp = client.get(
-            f"/api/audits/{completed_audit.id}/pdf", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{completed_audit.id}/pdf", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["url"] == "https://s3.local/annotated.pdf"
 
     def test_pdf_no_annotated_key_returns_409(self, client, auth_headers, audit):
         """Un audit sans PDF annoté retourne 409."""
-        resp = client.get(
-            f"/api/audits/{audit.id}/pdf", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{audit.id}/pdf", headers=auth_headers)
         assert resp.status_code == 409
 
     def test_pdf_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/audits/{fake_id}/pdf", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{fake_id}/pdf", headers=auth_headers)
         assert resp.status_code == 404
 
 
 class TestGetAudit:
     def test_get_audit_success(self, client, auth_headers, audit):
-        resp = client.get(
-            f"/api/audits/{audit.id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{audit.id}", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(audit.id)
@@ -100,18 +80,14 @@ class TestGetAudit:
         assert data["anomaly_count"] == 0
 
     def test_get_audit_with_anomalies(self, client, auth_headers, completed_audit, anomaly):
-        resp = client.get(
-            f"/api/audits/{completed_audit.id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{completed_audit.id}", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["anomaly_count"] == 1
 
     def test_get_audit_not_found(self, client, auth_headers):
         fake_id = uuid.uuid4()
-        resp = client.get(
-            f"/api/audits/{fake_id}", headers=auth_headers
-        )
+        resp = client.get(f"/api/audits/{fake_id}", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -131,9 +107,7 @@ class TestListAudits:
         assert data["audits"][0]["id"] == str(audit.id)
 
     def test_list_pagination(self, client, auth_headers):
-        resp = client.get(
-            "/api/audits?page=2&page_size=10", headers=auth_headers
-        )
+        resp = client.get("/api/audits?page=2&page_size=10", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["page"] == 2
@@ -151,7 +125,7 @@ class TestAuditTenantIsolation:
     def test_cannot_access_other_org_audit(self, client, db, audit):
         from app.models.organization import Organization
         from app.models.user import User
-        from app.services.auth_service import hash_password, create_access_token
+        from app.services.auth_service import create_access_token, hash_password
 
         other_org = Organization(name="Other Corp")
         db.add(other_org)
@@ -170,15 +144,13 @@ class TestAuditTenantIsolation:
         other_token = create_access_token(other_user.id, other_org.id)
         other_headers = {"Authorization": f"Bearer {other_token}"}
 
-        resp = client.get(
-            f"/api/audits/{audit.id}", headers=other_headers
-        )
+        resp = client.get(f"/api/audits/{audit.id}", headers=other_headers)
         assert resp.status_code == 404
 
     def test_list_only_own_org_audits(self, client, db, audit):
         from app.models.organization import Organization
         from app.models.user import User
-        from app.services.auth_service import hash_password, create_access_token
+        from app.services.auth_service import create_access_token, hash_password
 
         other_org = Organization(name="Other Corp")
         db.add(other_org)

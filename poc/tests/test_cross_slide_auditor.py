@@ -15,10 +15,10 @@ import pytest
 
 from tests.conftest import build_gemini_text_response
 
-
 # ──────────────────────────────────────────────
 # Helper : créer un CrossSlideAuditor pour les tests
 # ──────────────────────────────────────────────
+
 
 @pytest.fixture
 def auditor_instance():
@@ -26,6 +26,7 @@ def auditor_instance():
     with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
         with patch("src.agents.cross_checker.genai.Client"):
             from src.agents.cross_checker import CrossSlideAuditor
+
             return CrossSlideAuditor(api_key="test-key")
 
 
@@ -38,6 +39,7 @@ def mock_cross_slide_auditor():
             MockClientClass.return_value = mock_client_instance
 
             from src.agents.cross_checker import CrossSlideAuditor
+
             auditor = CrossSlideAuditor(api_key="test-fake-key")
 
             yield auditor, mock_client_instance
@@ -47,17 +49,20 @@ def mock_cross_slide_auditor():
 # CLASSE 1 : Modèles Pydantic
 # ══════════════════════════════════════════════
 
+
 class TestPydanticSchema:
     """Vérifie que les modèles Pydantic génèrent un schéma JSON valide."""
 
     def test_schema_generation(self):
         from src.agents.cross_checker import CrossSlideAuditResponse
+
         schema = CrossSlideAuditResponse.model_json_schema()
         assert "properties" in schema
         assert "incoherences" in schema["properties"]
 
     def test_parse_valid_json(self):
         from src.agents.cross_checker import CrossSlideAuditResponse
+
         data = {
             "incoherences": [
                 {
@@ -73,6 +78,7 @@ class TestPydanticSchema:
 
     def test_parse_empty_incoherences(self):
         from src.agents.cross_checker import CrossSlideAuditResponse
+
         parsed = CrossSlideAuditResponse.model_validate({"incoherences": []})
         assert len(parsed.incoherences) == 0
 
@@ -81,19 +87,22 @@ class TestPydanticSchema:
 # CLASSE 2 : Conversion findings
 # ══════════════════════════════════════════════
 
+
 class TestConvertToFindings:
     """Teste _convert_to_findings et _parse_response."""
 
     def test_incoherence_becomes_finding(self, auditor_instance):
-        raw_json = json.dumps({
-            "incoherences": [
-                {
-                    "description": "EBITDA incohérent",
-                    "pages": [1, 2],
-                    "details": "Page 1: 136, Page 2: 140",
-                }
-            ]
-        })
+        raw_json = json.dumps(
+            {
+                "incoherences": [
+                    {
+                        "description": "EBITDA incohérent",
+                        "pages": [1, 2],
+                        "details": "Page 1: 136, Page 2: 140",
+                    }
+                ]
+            }
+        )
         findings = auditor_instance._parse_response(raw_json)
         assert len(findings) == 1
         assert findings[0]["type"] == "cross_reference"
@@ -107,13 +116,15 @@ class TestConvertToFindings:
         assert findings == []
 
     def test_multiple_incoherences(self, auditor_instance):
-        raw_json = json.dumps({
-            "incoherences": [
-                {"description": "Inc 1", "pages": [1, 2], "details": "d1"},
-                {"description": "Inc 2", "pages": [1, 3], "details": "d2"},
-                {"description": "Inc 3", "pages": [2, 4], "details": "d3"},
-            ]
-        })
+        raw_json = json.dumps(
+            {
+                "incoherences": [
+                    {"description": "Inc 1", "pages": [1, 2], "details": "d1"},
+                    {"description": "Inc 2", "pages": [1, 3], "details": "d2"},
+                    {"description": "Inc 3", "pages": [2, 4], "details": "d3"},
+                ]
+            }
+        )
         findings = auditor_instance._parse_response(raw_json)
         assert len(findings) == 3
 
@@ -136,6 +147,7 @@ class TestConvertToFindings:
 # CLASSE 3 : audit_document avec mock
 # ══════════════════════════════════════════════
 
+
 class TestAuditDocument:
     """Teste audit_document() avec le client Gemini mocké."""
 
@@ -157,17 +169,26 @@ class TestAuditDocument:
         auditor, mock_client = mock_cross_slide_auditor
 
         # Simuler un prompt non-vide
-        with patch("src.agents.cross_checker.CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT", "Tu es un auditeur."):
-            with patch("src.agents.cross_checker.CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE", "Analyse: {full_markdown}"):
-                mock_response = build_gemini_text_response(json.dumps({
-                    "incoherences": [
+        with patch(
+            "src.agents.cross_checker.CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT", "Tu es un auditeur."
+        ):
+            with patch(
+                "src.agents.cross_checker.CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE",
+                "Analyse: {full_markdown}",
+            ):
+                mock_response = build_gemini_text_response(
+                    json.dumps(
                         {
-                            "description": "EBITDA FY21 diffère",
-                            "pages": [1, 2],
-                            "details": "Page 1: 136k€, Page 2: 140k€",
+                            "incoherences": [
+                                {
+                                    "description": "EBITDA FY21 diffère",
+                                    "pages": [1, 2],
+                                    "details": "Page 1: 136k€, Page 2: 140k€",
+                                }
+                            ]
                         }
-                    ]
-                }))
+                    )
+                )
                 mock_client.models.generate_content.return_value = mock_response
 
                 result = auditor.audit_document("## Page 1\n...", "test_doc")
@@ -180,11 +201,14 @@ class TestAuditDocument:
         """Quand l'API retourne zéro incohérence."""
         auditor, mock_client = mock_cross_slide_auditor
 
-        with patch("src.agents.cross_checker.CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT", "Tu es un auditeur."):
-            with patch("src.agents.cross_checker.CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE", "Analyse: {full_markdown}"):
-                mock_response = build_gemini_text_response(json.dumps({
-                    "incoherences": []
-                }))
+        with patch(
+            "src.agents.cross_checker.CROSS_SLIDE_AUDITOR_SYSTEM_PROMPT", "Tu es un auditeur."
+        ):
+            with patch(
+                "src.agents.cross_checker.CROSS_SLIDE_AUDITOR_USER_PROMPT_TEMPLATE",
+                "Analyse: {full_markdown}",
+            ):
+                mock_response = build_gemini_text_response(json.dumps({"incoherences": []}))
                 mock_client.models.generate_content.return_value = mock_response
 
                 result = auditor.audit_document("## Page 1\n...", "test_doc")
@@ -196,6 +220,7 @@ class TestAuditDocument:
 # ══════════════════════════════════════════════
 # CLASSE 4 : Summary
 # ══════════════════════════════════════════════
+
 
 class TestGenerateSummary:
     """Teste _generate_summary."""

@@ -6,18 +6,20 @@ Upload PDF → OCR + Audit en une seule étape.
 
 import json
 import logging
-import streamlit as st
 import sys
 import time
 from pathlib import Path
+
+import streamlit as st
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from dotenv import load_dotenv
-from src.extractors.mistral_client import MistralOCRClient
+
 from src.core.orchestrator import AuditOrchestrator
 from src.core.pdf_annotator import PDFAnnotator
+from src.extractors.mistral_client import MistralOCRClient
 
 load_dotenv()
 
@@ -31,7 +33,8 @@ st.set_page_config(
 
 # ── Custom CSS ───────────────────────────────────
 
-st.markdown("""
+st.markdown(
+    """
 <style>
     .block-container { padding-top: 2rem; }
     div[data-testid="stMetric"] {
@@ -43,7 +46,9 @@ st.markdown("""
     div[data-testid="stMetric"] label { font-size: 0.85rem; }
     div[data-testid="stMetric"] [data-testid="stMetricValue"] { font-size: 1.6rem; }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # ── Header ───────────────────────────────────────
 
@@ -65,7 +70,7 @@ with st.sidebar:
             "Pretraitement contraste (N&B)",
             value=False,
             help="Convertit chaque page en niveaux de gris + contraste eleve "
-                 "avant l'OCR. Utile pour les PDFs avec fonds colores.",
+            "avant l'OCR. Utile pour les PDFs avec fonds colores.",
         )
     st.divider()
     st.markdown(
@@ -98,7 +103,6 @@ if uploaded_file:
             file_bytes = uploaded_file.read()
 
             with st.status("Audit en cours...", expanded=True) as status:
-
                 # ── Phase 1: OCR ──
                 st.write("**Phase 1/2** — Extraction OCR (Mistral API)...")
                 client = MistralOCRClient()
@@ -149,7 +153,9 @@ if uploaded_file:
 
         except ValueError as e:
             st.error(f"Erreur de configuration : {e}")
-            st.info("Verifiez que MISTRAL_API_KEY et GEMINI_API_KEY sont definis dans votre fichier .env")
+            st.info(
+                "Verifiez que MISTRAL_API_KEY et GEMINI_API_KEY sont definis dans votre fichier .env"
+            )
         except Exception as e:
             st.error(f"Erreur : {e}")
 
@@ -184,9 +190,13 @@ if uploaded_file:
         if total_anomalies == 0 and system_errors == 0:
             st.success(f"Aucune anomalie detectee — Audit complet en {elapsed_total:.1f}s")
         elif total_anomalies == 0 and system_errors > 0:
-            st.info(f"Aucune anomalie detectee — {system_errors} agent(s) temporairement indisponible(s) (surcharge API). Relancez l'audit pour completer les verifications.")
+            st.info(
+                f"Aucune anomalie detectee — {system_errors} agent(s) temporairement indisponible(s) (surcharge API). Relancez l'audit pour completer les verifications."
+            )
         else:
-            msg = f"{total_anomalies} anomalie(s) detectee(s) — Audit complet en {elapsed_total:.1f}s"
+            msg = (
+                f"{total_anomalies} anomalie(s) detectee(s) — Audit complet en {elapsed_total:.1f}s"
+            )
             if system_errors > 0:
                 msg += f" ({system_errors} agent(s) indisponible(s))"
             st.warning(msg)
@@ -216,9 +226,7 @@ if uploaded_file:
                         is_error = anomaly.severity == "CRITICAL"
                         color = "red" if is_error else "orange"
                         label = "Erreur" if is_error else "A verifier"
-                        st.markdown(
-                            f"**:{color}[{label}]** · `{pages_display}`"
-                        )
+                        st.markdown(f"**:{color}[{label}]** · `{pages_display}`")
                         st.markdown(main_desc)
                         if details:
                             st.caption(details)
@@ -289,17 +297,18 @@ if uploaded_file:
                 use_container_width=True,
             )
         with col_dl3:
+
             def _page_to_md(p):
                 md = f"## Page {p['page_number']}\n\n{p.get('content', '')}"
                 for table in p.get("tables", []):
-                    table_content = table.get("content", "") if isinstance(table, dict) else str(table)
+                    table_content = (
+                        table.get("content", "") if isinstance(table, dict) else str(table)
+                    )
                     if table_content:
                         md += f"\n\n{table_content}"
                 return md
 
-            ocr_md = "\n\n---\n\n".join(
-                _page_to_md(p) for p in extraction["pages"]
-            )
+            ocr_md = "\n\n---\n\n".join(_page_to_md(p) for p in extraction["pages"])
             st.download_button(
                 "Extraction OCR (Markdown)",
                 data=ocr_md,
