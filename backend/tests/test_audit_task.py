@@ -6,15 +6,9 @@ Tous les services externes (S3, Mistral, Gemini) sont mockés.
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from unittest.mock import patch, MagicMock, PropertyMock
+from unittest.mock import MagicMock, patch
 
-import pytest
-
-from app.models.audit import Audit
 from app.models.anomaly import Anomaly as AnomalyModel
-from app.models.document import Document
-
 
 # ---------------------------------------------------------------------------
 # Helpers — simuler les dataclasses du orchestrator
@@ -213,7 +207,7 @@ class TestRunAuditTask:
         mock_annotator_cls.return_value = mock_annotator
 
         # Exécuter
-        result = run_audit.apply(args=[str(mock_audit.id), str(mock_document.id)])
+        run_audit.apply(args=[str(mock_audit.id), str(mock_document.id)])
 
         # Vérifications
         assert mock_audit.status == "COMPLETED"
@@ -259,13 +253,14 @@ class TestRunAuditTask:
         }
         mock_ocr_cls.return_value = mock_ocr
 
-        result = run_audit.apply(args=[str(mock_audit.id), str(mock_document.id)])
+        run_audit.apply(args=[str(mock_audit.id), str(mock_document.id)])
 
         assert mock_audit.status == "FAILED"
         assert "OCR" in mock_audit.error_message
 
+    @patch("app.workers.audit_task.StorageService")
     @patch("app.workers.audit_task.SessionLocal")
-    def test_missing_audit_returns_early(self, mock_session_cls):
+    def test_missing_audit_returns_early(self, mock_session_cls, _mock_storage_cls):
         from app.workers.audit_task import run_audit
 
         mock_db = MagicMock()
@@ -275,7 +270,7 @@ class TestRunAuditTask:
         mock_query.first.return_value = None  # Ni audit ni document trouvé
         mock_session_cls.return_value = mock_db
 
-        result = run_audit.apply(args=[str(uuid.uuid4()), str(uuid.uuid4())])
+        run_audit.apply(args=[str(uuid.uuid4()), str(uuid.uuid4())])
 
         # Pas de crash, retour silencieux
         mock_db.close.assert_called_once()

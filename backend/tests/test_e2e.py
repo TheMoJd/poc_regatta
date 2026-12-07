@@ -11,13 +11,10 @@ La BDD est SQLite in-memory (via conftest.py).
 import io
 import uuid
 from dataclasses import dataclass, field
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-import pytest
-
-from app.models.audit import Audit
 from app.models.anomaly import Anomaly as AnomalyModel
-
+from app.models.audit import Audit
 
 # ---------------------------------------------------------------------------
 # Helpers — simuler les objets du pipeline d'audit
@@ -151,24 +148,30 @@ class TestE2EFullUserJourney:
         self, mock_run_audit, mock_doc_storage_cls, mock_audit_storage_cls, client, db
     ):
         # ── 1. Register ──
-        resp = client.post("/api/auth/register", json={
-            "email": "jean@startup.com",
-            "password": "MonSuperMdp123!",
-            "full_name": "Jean Dupont",
-            "organization_name": "Startup Finance",
-        })
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "email": "jean@startup.com",
+                "password": "MonSuperMdp123!",
+                "full_name": "Jean Dupont",
+                "organization_name": "Startup Finance",
+            },
+        )
         assert resp.status_code == 201
         user_data = resp.json()
         assert user_data["email"] == "jean@startup.com"
         assert user_data["organization_name"] == "Startup Finance"
-        user_id = user_data["id"]
+        user_data["id"]
         org_id = user_data["organization_id"]
 
         # ── 2. Login ──
-        resp = client.post("/api/auth/login", data={
-            "username": "jean@startup.com",
-            "password": "MonSuperMdp123!",
-        })
+        resp = client.post(
+            "/api/auth/login",
+            data={
+                "username": "jean@startup.com",
+                "password": "MonSuperMdp123!",
+            },
+        )
         assert resp.status_code == 200
         tokens = resp.json()
         assert "access_token" in tokens
@@ -232,7 +235,20 @@ class TestE2EFullUserJourney:
         # Écrire les anomalies dénormalisées
         for page in report.pages:
             for a in page.anomalies:
-                db.add(AnomalyModel(
+                db.add(
+                    AnomalyModel(
+                        audit_id=audit_obj.id,
+                        category=a.category,
+                        severity=a.severity,
+                        description=a.description,
+                        context=a.context,
+                        page_number=a.page_number,
+                        search_terms=a.search_terms,
+                    )
+                )
+        for a in report.cross_slide_anomalies:
+            db.add(
+                AnomalyModel(
                     audit_id=audit_obj.id,
                     category=a.category,
                     severity=a.severity,
@@ -240,17 +256,8 @@ class TestE2EFullUserJourney:
                     context=a.context,
                     page_number=a.page_number,
                     search_terms=a.search_terms,
-                ))
-        for a in report.cross_slide_anomalies:
-            db.add(AnomalyModel(
-                audit_id=audit_obj.id,
-                category=a.category,
-                severity=a.severity,
-                description=a.description,
-                context=a.context,
-                page_number=a.page_number,
-                search_terms=a.search_terms,
-            ))
+                )
+            )
         db.commit()
 
         # ── 9. Vérifier la progression (COMPLETED) ──
@@ -293,12 +300,20 @@ class TestE2EFullUserJourney:
         assert audits["audits"][0]["id"] == audit_id
 
         # ── 14. Refresh token fonctionne ──
-        resp = client.post("/api/auth/refresh", json={
-            "refresh_token": tokens["refresh_token"],
-        })
+        resp = client.post(
+            "/api/auth/refresh",
+            json={
+                "refresh_token": tokens["refresh_token"],
+            },
+        )
         assert resp.status_code == 200
         new_tokens = resp.json()
-        assert new_tokens["access_token"] != tokens["access_token"]
+        # Tokens issued within the same second are identical, so check validity instead.
+        resp = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {new_tokens['access_token']}"},
+        )
+        assert resp.status_code == 200
 
 
 class TestE2EMultipleAuditsOnSameDocument:
@@ -315,17 +330,13 @@ class TestE2EMultipleAuditsOnSameDocument:
         mock_run_audit.delay.return_value = mock_task
 
         # Premier audit
-        resp1 = client.post(
-            f"/api/documents/{document.id}/audit", headers=auth_headers
-        )
+        resp1 = client.post(f"/api/documents/{document.id}/audit", headers=auth_headers)
         assert resp1.status_code == 202
         audit_id_1 = resp1.json()["audit_id"]
 
         # Deuxième audit
         mock_task.id = "celery-task-2"
-        resp2 = client.post(
-            f"/api/documents/{document.id}/audit", headers=auth_headers
-        )
+        resp2 = client.post(f"/api/documents/{document.id}/audit", headers=auth_headers)
         assert resp2.status_code == 202
         audit_id_2 = resp2.json()["audit_id"]
 
@@ -388,38 +399,48 @@ class TestE2ETenantIsolation:
 
     @patch("app.api.documents.StorageService")
     @patch("app.api.documents.run_audit")
-    def test_full_tenant_isolation(
-        self, mock_run_audit, mock_storage_cls, client, db
-    ):
+    def test_full_tenant_isolation(self, mock_run_audit, mock_storage_cls, client, db):
         mock_storage_cls.return_value = MagicMock()
         mock_task = MagicMock()
         mock_task.id = "task-1"
         mock_run_audit.delay.return_value = mock_task
 
         # ── Org A : register + login ──
-        client.post("/api/auth/register", json={
-            "email": "alice@corp-a.com",
-            "password": "PasswordA123!",
-            "full_name": "Alice",
-            "organization_name": "Corp A",
-        })
-        resp = client.post("/api/auth/login", data={
-            "username": "alice@corp-a.com",
-            "password": "PasswordA123!",
-        })
+        client.post(
+            "/api/auth/register",
+            json={
+                "email": "alice@corp-a.com",
+                "password": "PasswordA123!",
+                "full_name": "Alice",
+                "organization_name": "Corp A",
+            },
+        )
+        resp = client.post(
+            "/api/auth/login",
+            data={
+                "username": "alice@corp-a.com",
+                "password": "PasswordA123!",
+            },
+        )
         headers_a = {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
         # ── Org B : register + login ──
-        client.post("/api/auth/register", json={
-            "email": "bob@corp-b.com",
-            "password": "PasswordB456!",
-            "full_name": "Bob",
-            "organization_name": "Corp B",
-        })
-        resp = client.post("/api/auth/login", data={
-            "username": "bob@corp-b.com",
-            "password": "PasswordB456!",
-        })
+        client.post(
+            "/api/auth/register",
+            json={
+                "email": "bob@corp-b.com",
+                "password": "PasswordB456!",
+                "full_name": "Bob",
+                "organization_name": "Corp B",
+            },
+        )
+        resp = client.post(
+            "/api/auth/login",
+            data={
+                "username": "bob@corp-b.com",
+                "password": "PasswordB456!",
+            },
+        )
         headers_b = {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
         # ── Org A uploade un document ──
@@ -494,8 +515,9 @@ class TestE2EAuthEdgeCases:
     def test_expired_token_rejected(self, client, user):
         """Un token expiré est refusé."""
         from datetime import datetime, timedelta, timezone
-        from jose import jwt
+
         from app.config import settings
+        from jose import jwt
 
         expired_token = jwt.encode(
             {
@@ -522,24 +544,33 @@ class TestE2EAuthEdgeCases:
 
     def test_register_then_login_immediately(self, client):
         """Un nouveau compte peut se connecter immédiatement."""
-        client.post("/api/auth/register", json={
-            "email": "new@test.com",
-            "password": "TestMdp123!",
-            "full_name": "New User",
-            "organization_name": "New Org",
-        })
-        resp = client.post("/api/auth/login", data={
-            "username": "new@test.com",
-            "password": "TestMdp123!",
-        })
+        client.post(
+            "/api/auth/register",
+            json={
+                "email": "new@test.com",
+                "password": "TestMdp123!",
+                "full_name": "New User",
+                "organization_name": "New Org",
+            },
+        )
+        resp = client.post(
+            "/api/auth/login",
+            data={
+                "username": "new@test.com",
+                "password": "TestMdp123!",
+            },
+        )
         assert resp.status_code == 200
         assert "access_token" in resp.json()
 
     def test_access_token_cannot_refresh(self, client, access_token):
         """Un access token ne peut pas être utilisé pour refresh."""
-        resp = client.post("/api/auth/refresh", json={
-            "refresh_token": access_token,
-        })
+        resp = client.post(
+            "/api/auth/refresh",
+            json={
+                "refresh_token": access_token,
+            },
+        )
         assert resp.status_code == 401
 
 
