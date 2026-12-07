@@ -1,0 +1,22 @@
+# Requirements pour le POC Financial Anomaly Detection
+
+# SDK Google Generative AI (Gemini)
+google-genai
+
+# SDK Mistral AI (OCR)
+mistralai>=1.0.0,<2.0.0
+
+# PDF Processing
+pymupdf>=1.24.0
+
+# Testing
+pytest>=7.0.0
+
+# Environment Variables
+python-dotenv>=1.0.0
+
+# Image Preprocessing (OCR contrast enhancement)
+Pillow>=10.0.0
+
+# UI
+streamlit>=1.30.0
